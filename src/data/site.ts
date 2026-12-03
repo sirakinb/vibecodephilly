@@ -4,7 +4,7 @@ import photos from "./photos.json";
 export type Photo = { src: string; w: number; h: number; video?: string };
 
 export const links = {
-  rsvp: "https://partiful.com/e/hqWkFzikB1frVdihGKTE",
+  rsvp: "https://partiful.com/e/jlekt0k9kPDCdSW2HG6Z",
   instagram: "https://instagram.com/vibecodephilly",
   linkedin: "",
 };
@@ -22,14 +22,14 @@ export type NextEvent = {
 
 // Set to null between events; the sidebar then shows a TBD card.
 export const nextEvent: NextEvent | null = {
-  title: "Breakfast and Building",
-  subtitle: "A monthly morning of building with AI",
+  title: "Brunch and Building",
+  subtitle: "Share what you're building and meet other builders",
   day: "Saturday",
-  date: "Nov 14",
-  time: "9 AM to 12 PM",
+  date: "Dec 12",
+  time: "11 AM to 2 PM",
   venue: "iMunch Cafe",
   address: "1233 N 31st St",
-  image: "/breakfast-and-building.jpg",
+  image: "/brunch-and-building.jpg",
 };
 
 export const nav = [
