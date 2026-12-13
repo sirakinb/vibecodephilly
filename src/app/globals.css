@@ -291,6 +291,20 @@ dialog[open] {animation:arrive .22s ease-out}
 .viewer h2 {font:700 22px/1.25 "DM Sans",sans-serif; padding:22px 75px 22px 24px; letter-spacing:-.03em; text-transform:none}
 .viewer .close {top:13px}
 .viewer video, .viewer img {object-fit:contain; max-height:min(68vh, 68dvh); background:#09090a}
+
+/* Keep the controls and dismiss button visible even with the phone toolbar open. */
+.recap {min-height:44px}
+.recap-view.portrait {width:min(92vw,390px,max(274px,calc(50dvh - 42px)))}
+.recap-frame {position:relative; background:#09090a}
+.recap-view video {aspect-ratio:17/10; max-height:calc(90dvh - 76px)}
+.recap-view.portrait video {aspect-ratio:9/16}
+.recap-recovery {
+  position:absolute; inset:0; display:flex; flex-direction:column; align-items:center;
+  justify-content:center; gap:12px; background:#09090abf; font-size:15px; font-weight:640;
+}
+.recap-recovery a {text-decoration:underline; text-underline-offset:4px; padding:10px 6px}
+.recap-recovery .pill {font-size:15px; gap:.6em}
+.recap-recovery .icon {width:1em; height:1em}
 .gallery .media {width:100%; height:min(560px,60dvh)}
 .gallery .media > * {height:100%; object-fit:contain}
 .gallery-controls {display:flex; align-items:center; justify-content:center; gap:24px; padding:16px}

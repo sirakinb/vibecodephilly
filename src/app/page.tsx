@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { links, nextEvent } from "@/data/site";
 import { Archive } from "@/components/archive";
-import { PanelButton } from "@/components/panels";
+import { PanelButton, RecapButton } from "@/components/panels";
 import { Screen } from "@/components/screen";
 export const metadata: Metadata = { alternates: { canonical: "/" } };
 export default function Page() {
@@ -35,14 +35,14 @@ export default function Page() {
                 <use href="#right" />
               </svg>
             </Link>
-            <PanelButton className="recap" panel="recap">
+            <RecapButton>
               <span className="circle">
                 <svg className="icon">
                   <use href="#play" />
                 </svg>
               </span>
               Watch recap
-            </PanelButton>
+            </RecapButton>
           </div>
           <div className="members">
             <div className="faces" aria-hidden="true">

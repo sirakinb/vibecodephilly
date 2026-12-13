@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState, type ComponentPropsWithoutRef, type ReactNode } from "react";
-import { createPortal } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import { links, nextEvent } from "@/data/site";
 
 export function Dialog({
@@ -117,7 +117,7 @@ export function PanelButton({
   panel,
   children,
   ...props
-}: ComponentPropsWithoutRef<"button"> & { panel: "join" | "recap" | "soiree" }) {
+}: ComponentPropsWithoutRef<"button"> & { panel: "join" | "soiree" }) {
   const [open, setOpen] = useState(false);
   return (
     <>
@@ -125,31 +125,98 @@ export function PanelButton({
         {children}
       </button>
       {open && (
+        <Dialog className={panel === "join" ? "info join-info" : "info event-info"} onClose={() => setOpen(false)}>
+          {panel === "join" ? <Join /> : <Invitation />}
+        </Dialog>
+      )}
+    </>
+  );
+}
+
+const clips = {
+  portrait: { src: "/meetup-recap-phone.mp4", poster: "/meetup-recap-phone.jpg" },
+  wide: { src: "/meetup-recap.mp4", poster: "/hero-poster.jpg" },
+};
+
+export function RecapButton({ children }: { children: ReactNode }) {
+  const player = useRef<HTMLVideoElement>(null);
+  const timeout = useRef<number | undefined>(undefined);
+  const [cut, setCut] = useState<keyof typeof clips | null>(null);
+  const [fallback, setFallback] = useState<"blocked" | "error" | null>(null);
+
+  function play() {
+    const video = player.current;
+    if (!video) return;
+    setFallback(null);
+    window.clearTimeout(timeout.current);
+    timeout.current = window.setTimeout(() => {
+      if (player.current === video && !video.currentTime) setFallback("error");
+    }, 8000);
+    if (video.error) video.load();
+    video.play().catch(() => {
+      if (player.current !== video) return;
+      window.clearTimeout(timeout.current);
+      if (video.paused) setFallback(video.error ? "error" : "blocked");
+    });
+  }
+
+  function open() {
+    // Keep play() inside the tap that opens the dialog, including on iOS.
+    const portrait = matchMedia("(max-width: 720px) and (orientation: portrait)").matches;
+    flushSync(() => setCut(portrait ? "portrait" : "wide"));
+    play();
+  }
+
+  return (
+    <>
+      <button type="button" className="recap" data-open="recap" aria-haspopup="dialog" onClick={open}>
+        {children}
+      </button>
+      {cut && (
         <Dialog
-          className={
-            panel === "recap" ? "viewer recap-view" : panel === "join" ? "info join-info" : "info event-info"
-          }
-          onClose={() => setOpen(false)}
+          className={"viewer recap-view " + cut}
+          onClose={() => {
+            window.clearTimeout(timeout.current);
+            setCut(null);
+            setFallback(null);
+          }}
         >
-          {panel === "join" ? (
-            <Join />
-          ) : panel === "soiree" ? (
-            <Invitation />
-          ) : (
-            <>
-              <h2 id="popup-title">Meetup recap</h2>
-              <video
-                controls
-                autoPlay
-                muted
-                loop
-                playsInline
-                poster="/hero-poster.jpg"
-                src="/hero.mp4"
-                aria-label="Scenes from Vibe Code Philly’s meetups"
-              />
-            </>
-          )}
+          <h2 id="popup-title">Meetup recap</h2>
+          <div className="recap-frame">
+            <video
+              ref={player}
+              controls
+              muted
+              loop
+              playsInline
+              preload="auto"
+              {...clips[cut]}
+              onPlaying={() => {
+                window.clearTimeout(timeout.current);
+                setFallback(null);
+              }}
+              onError={() => setFallback("error")}
+              aria-label="Scenes from Vibe Code Philly’s meetups"
+            />
+            {fallback && (
+              <div className="recap-recovery">
+                {fallback === "error" && <span role="status">The video couldn’t load.</span>}
+                <button type="button" className="pill pink" onClick={play}>
+                  <svg className="icon" aria-hidden="true">
+                    <use href="#play" />
+                  </svg>
+                  {fallback === "error" ? "Try again" : "Play recap"}
+                </button>
+                <a
+                  href={fallback === "error" ? clips[cut === "portrait" ? "wide" : "portrait"].src : clips[cut].src}
+                  target="_blank"
+                  rel="noopener"
+                >
+                  Open video directly ↗
+                </a>
+              </div>
+            )}
+          </div>
         </Dialog>
       )}
     </>
