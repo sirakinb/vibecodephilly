@@ -1,0 +1,15 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Vibe Code Philly//Events//EN
+CALSCALE:GREGORIAN
+BEGIN:VEVENT
+UID:a0MvJ1QbAsidvRt5SV4c@vibecodephl.com
+DTSTAMP:20261212T120000Z
+DTSTART:20261221T223000Z
+DTEND:20261222T013000Z
+SUMMARY:AI Holiday Soirée
+LOCATION:The Ritz-Carlton Residences\, 1414 S Penn Square\, Philadelphia\, PA
+DESCRIPTION:RSVP on Partiful at https://partiful.com/e/a0MvJ1QbAsidvRt5SV4c
+URL:https://partiful.com/e/a0MvJ1QbAsidvRt5SV4c
+END:VEVENT
+END:VCALENDAR

@@ -1,108 +1,218 @@
+import Link from "next/link";
 import type { Metadata } from "next";
-import Image from "next/image";
-import { FormBlock, SignupForm } from "@/components/form";
-import { Container, PageHeader } from "@/components/ui";
+import { SignupForm } from "@/components/form";
 import { otherTool, tools } from "@/data/site";
-
-export const metadata: Metadata = { title: "Talent network" };
-
-const perks = [
-  { title: "A profile built around your skills", body: "Show what you're great at, whether that's development, design, marketing, operations or something else." },
-  { title: "Opportunities first", body: "Roles, contract work and collaborations that come through the community reach the network first." },
-  { title: "Introductions", body: "We connect you with people who need what you do, and people who can help you grow." },
-  { title: "Credits & tools", body: "Perks and credits from the AI tools our partners make." },
+const skills = [
+  "Development",
+  "Design",
+  "Marketing",
+  "Sales",
+  "Operations",
+  "Product",
+  "Content / creative",
+  "Data / analytics",
+  "Other",
 ];
-
-const skills = ["Development", "Design", "Marketing", "Sales", "Operations", "Product", "Content / creative", "Data / analytics", "Other"];
-
-const steps = [
-  ["Join", "Tell us about your skills and what you're looking for. Takes two minutes."],
-  ["Show up", "Come to events, meet people and let the community get to know you."],
-  ["Get connected", "When an opportunity fits you, we make the intro."],
-];
-
-export default function TalentPage() {
+export const metadata: Metadata = {
+  title: "Talent network",
+  description: "Find collaborators and opportunities with the Vibe Code Philly talent network.",
+  alternates: { canonical: "/talent" },
+};
+export default function Page() {
   return (
     <>
-      <PageHeader eyebrow="Talent network" title="Get known for your skills">
-        <p>
-          Whatever your skill set, whether you develop, design, market, sell or operate, the Vibe Code Philly
-          talent network connects you with opportunities and people across the community. Free to join.
-        </p>
-      </PageHeader>
-
-      <Container className="grid gap-4 pb-24 md:grid-cols-4">
-        {perks.map((p, i) => (
-          <div key={p.title} className="rounded-2xl border border-fg/10 bg-base-2/60 p-6">
-            <p className="font-mono text-sm text-pink">{String(i + 1).padStart(2, "0")}</p>
-            <h3 className="display mt-6 text-xl">{p.title}</h3>
-            <p className="mt-3 text-sm text-fg/60">{p.body}</p>
+      <section data-page="talent" className="subhero container">
+        <div className="poster-copy">
+          <p className="label">
+            <i></i> Free to join
+          </p>
+          <h1>
+            <span>Talent</span>
+            <em>
+              Network
+              <svg className="rays" aria-hidden="true">
+                <use href="#rays" />
+              </svg>
+            </em>
+          </h1>
+          <p className="standfirst">
+            Find a collaborator, meet a co-founder, or get introduced to a Philly team that needs your skills.
+          </p>
+          <div className="poster-actions">
+            <a href="#join" className="pill pink lift">
+              Join the network{" "}
+              <svg className="icon down">
+                <use href="#right" />
+              </svg>
+            </a>
+            <a href="#how" className="text-link">
+              How it works{" "}
+              <svg className="icon down">
+                <use href="#right" />
+              </svg>
+            </a>
           </div>
-        ))}
-      </Container>
-
-      <section className="border-y border-fg/10 bg-base-2/60 py-24">
-        <Container className="grid items-center gap-12 md:grid-cols-2">
-          <div className="relative aspect-[4/3] overflow-hidden rounded-2xl">
-            <Image src="/events/e1-13.jpg" alt="Two people working together on a laptop" fill sizes="(min-width: 768px) 50vw, 100vw" className="object-cover" />
-          </div>
-          <div>
-            <p className="label mb-4">How it works</p>
-            <ol className="space-y-8">
-              {steps.map(([t, b], i) => (
-                <li key={t} className="grid grid-cols-[auto_1fr] gap-6">
-                  <span className="display text-3xl text-pink">{i + 1}</span>
-                  <div>
-                    <p className="display text-2xl">{t}</p>
-                    <p className="mt-2 text-fg/60">{b}</p>
-                  </div>
-                </li>
-              ))}
-            </ol>
-          </div>
-        </Container>
+        </div>
+        <div className="poster-art">
+          <img
+            fetchPriority="high"
+            src="/images/phone.webp"
+            width="1376"
+            height="1122"
+            alt="A ringing pink telephone with a pixel smile"
+          />
+        </div>
       </section>
-
-      <FormBlock
-        id="join"
-        eyebrow="Join the network"
-        title="Create your profile"
-        intro={<p>Tell us about your skills and what you&apos;re looking for. We read every one.</p>}
-        points={["Free, always", "Takes about two minutes", "We only reach out when something fits"]}
-      >
-        <SignupForm
-          kind="talent"
-          submit="Join the network"
-          note="We'll never share your info without asking."
-          success={{ title: "Welcome to the network", body: "We'll be in touch. In the meantime, come say hi at the next event." }}
-          sections={[
-            {
-              title: "About you",
-              fields: [
-                { name: "name", label: "Full name", type: "text", required: true, half: true, placeholder: "Jordan Smith" },
-                { name: "email", label: "Email", type: "email", required: true, half: true, placeholder: "you@email.com" },
-                { name: "linkedin", label: "LinkedIn", type: "url", half: true, placeholder: "linkedin.com/in/you" },
-                { name: "portfolio", label: "Portfolio or website", type: "url", half: true, placeholder: "yoursite.com", hint: "Anywhere we can see your work." },
-              ],
-            },
-            {
-              title: "Your skills",
-              fields: [
-                { name: "skills", label: "What are you best at?", type: "chips", options: skills, required: true },
-                { name: "level", label: "Experience", type: "chips", options: ["Just starting", "A few years", "Seasoned"], single: true },
-                { name: "tools", label: "AI tools you use", type: "chips", options: tools, other: otherTool },
-              ],
-            },
-            {
-              title: "What you're looking for",
-              fields: [
-                { name: "looking", label: "Open to", type: "chips", options: ["Full-time roles", "Freelance", "Co-founders", "Collaborators", "Mentorship", "Community"] },
-                { name: "about", label: "Anything else we should know?", type: "textarea", max: 500, placeholder: "What you do, what you're working on, what you'd like help with." },
-              ],
-            },
-          ]}
-        />
-      </FormBlock>
+      <section className="inverse steps" id="how">
+        <div className="container">
+          <h2>
+            How it works
+            <svg className="burst" aria-hidden="true">
+              <use href="#rays" />
+            </svg>
+          </h2>
+          <ol>
+            <li>
+              <span className="label">01</span>
+              <h3>Tell us what you do</h3>
+              <p>
+                Share your skills and what you’d like to work on. Designers, developers, operators, marketers, and
+                first-time builders are all welcome.
+              </p>
+            </li>
+            <li>
+              <span className="label">02</span>
+              <h3>Meet the community</h3>
+              <p>
+                Come to a build session, bring a problem, or show us your work. Meet the people behind the projects
+                and try tools from our partners.
+              </p>
+              <Link href="/events" className="text-link">
+                Find an event{" "}
+                <svg className="icon">
+                  <use href="#right" />
+                </svg>
+              </Link>
+            </li>
+            <li>
+              <span className="label">03</span>
+              <h3>Get introduced</h3>
+              <p>
+                We reach out when a job, contract, or collaboration fits your profile. You decide whether to make the
+                introduction.
+              </p>
+            </li>
+          </ol>
+        </div>
+      </section>
+      <section className="signup" id="join" data-form="talent">
+        <div className="container">
+          <div className="pitch">
+            <span className="label">Join the network</span>
+            <h2>Your profile</h2>
+            <p>
+              Give us a couple of minutes and a sense of what you’re looking for. We read every profile and ask before
+              sharing your information.
+            </p>
+            <figure className="print">
+              <img loading="lazy" src="/events/e1-13.jpg" alt="Two attendees working on a laptop together" />
+            </figure>
+          </div>
+          <SignupForm
+            kind="talent"
+            submit="Join the network"
+            note="We'll never share your info without asking."
+            success={{
+              title: "Welcome to the network",
+              body: "We'll be in touch. In the meantime, come say hi at the next event.",
+            }}
+            sections={[
+              {
+                title: "About you",
+                fields: [
+                  {
+                    name: "name",
+                    label: "Full name",
+                    type: "text",
+                    required: true,
+                    half: true,
+                    placeholder: "Jordan Smith",
+                  },
+                  {
+                    name: "email",
+                    label: "Email",
+                    type: "email",
+                    required: true,
+                    half: true,
+                    placeholder: "you@email.com",
+                  },
+                  {
+                    name: "linkedin",
+                    label: "LinkedIn",
+                    type: "url",
+                    half: true,
+                    placeholder: "linkedin.com/in/you",
+                  },
+                  {
+                    name: "portfolio",
+                    label: "Portfolio or website",
+                    type: "url",
+                    half: true,
+                    placeholder: "yoursite.com",
+                    hint: "Anywhere we can see your work.",
+                  },
+                ],
+              },
+              {
+                title: "Your skills",
+                fields: [
+                  {
+                    name: "skills",
+                    label: "What are you best at?",
+                    type: "chips",
+                    options: skills,
+                    required: true,
+                    other: "Another skill",
+                  },
+                  {
+                    name: "level",
+                    label: "Experience",
+                    type: "chips",
+                    options: ["Just starting", "A few years", "Seasoned"],
+                    single: true,
+                  },
+                  { name: "tools", label: "AI tools you use", type: "chips", options: tools, other: otherTool },
+                ],
+              },
+              {
+                title: "What you're looking for",
+                fields: [
+                  {
+                    name: "looking",
+                    label: "Open to",
+                    type: "chips",
+                    options: [
+                      "Full-time roles",
+                      "Freelance",
+                      "Co-founders",
+                      "Collaborators",
+                      "Mentorship",
+                      "Community",
+                    ],
+                  },
+                  {
+                    name: "about",
+                    label: "Anything else we should know?",
+                    type: "textarea",
+                    max: 500,
+                    placeholder: "What you do, what you're working on, what you'd like help with.",
+                  },
+                ],
+              },
+            ]}
+          />
+        </div>
+      </section>
     </>
   );
 }

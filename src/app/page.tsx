@@ -1,172 +1,198 @@
-import Image from "next/image";
 import Link from "next/link";
-import { HeroVideo } from "@/components/hero-video";
-import { PhotoGrid } from "@/components/photo-grid";
-import { events, links, nextEvent } from "@/data/site";
-
-const involved = [
-  { href: "/talent", title: "Join the talent network", body: "Profile, opportunities, intros" },
-  { href: "/partner", title: "Partner with us", body: "Host, sponsor, give credits" },
-  { href: "/events#speak", title: "Speak or demo", body: "Apply for a slot" },
-];
-
-function NextEventCard() {
-  if (!nextEvent) {
-    return (
-      <div className="overflow-hidden rounded-2xl border border-fg/10">
-        <div className="flex items-center justify-between border-b border-fg/10 px-4 py-3 text-[13px]">
-          <span className="flex items-center gap-2 font-medium">
-            <span className="size-2 rounded-full bg-fg/25" /> Next event
-          </span>
-        </div>
-        <div className="space-y-4 bg-fg p-4 text-white">
-          <p className="text-[13px]">
-            <span className="font-medium">TBD</span>
-            <span className="ml-1.5 text-white/50">Date coming soon</span>
-          </p>
-          <div className="rounded-xl bg-white/[0.06] p-3">
-            <p className="font-medium leading-snug">Event 07</p>
-            <p className="mt-0.5 text-[13px] leading-snug text-white/70">
-              We&apos;re planning the next one. Details go out on Instagram first.
-            </p>
-          </div>
-          <a
-            href={links.instagram}
-            target="_blank"
-            rel="noreferrer"
-            className="block rounded-lg bg-pink px-4 py-2.5 text-center text-sm font-medium transition hover:brightness-110"
-          >
-            Follow @vibecodephilly
-          </a>
-        </div>
-      </div>
-    );
-  }
-
+import type { Metadata } from "next";
+import { links, nextEvent } from "@/data/site";
+import { Archive } from "@/components/archive";
+import { PanelButton } from "@/components/panels";
+import { Screen } from "@/components/screen";
+export const metadata: Metadata = { alternates: { canonical: "/" } };
+export default function Page() {
   return (
     <>
-      <div className="overflow-hidden rounded-2xl border border-fg/10">
-        <div className="flex items-center justify-between border-b border-fg/10 px-4 py-3 text-[13px]">
-          <span className="flex items-center gap-2 font-medium">
-            <span className="size-2 rounded-full bg-pink" /> Next event
-          </span>
-          <span className="text-fg/50">Limited spots</span>
-        </div>
-        <div className="space-y-4 bg-fg p-4 text-white">
-          <p className="text-[13px]">
-            <span className="font-medium">{nextEvent.date}</span>
-            <span className="ml-1.5 text-white/50">{nextEvent.day}</span>
-          </p>
-          <a
-            href={links.rsvp}
-            target="_blank"
-            rel="noreferrer"
-            className="flex gap-3 rounded-xl bg-white/[0.06] p-3 transition hover:bg-white/10"
-          >
-            <div className="min-w-0 flex-1">
-              <p className="text-[12px] text-white/50">{nextEvent.time}</p>
-              <p className="mt-1 font-medium leading-snug">{nextEvent.title}</p>
-              <p className="mt-0.5 text-[13px] leading-snug text-white/70">{nextEvent.subtitle}</p>
-              <p className="mt-2 text-[12px] text-white/50">
-                {nextEvent.venue}, {nextEvent.address}
-              </p>
-            </div>
-            <Image
-              src={nextEvent.image}
-              alt={`${nextEvent.title} flyer`}
-              width={72}
-              height={72}
-              className="size-[72px] shrink-0 rounded-lg object-cover"
+      <section className="hero container" aria-label="Vibe Code Philly">
+        <div className="intro">
+          <h1 aria-label="Vibe Code Philly">
+            <span className="headline">Vibe Code</span>
+            <img
+              className="brush"
+              src="/images/philly-type.webp"
+              width="2172"
+              height="724"
+              alt="Philly"
+              fetchPriority="high"
             />
-          </a>
-          <a
-            href={links.rsvp}
-            target="_blank"
-            rel="noreferrer"
-            className="block rounded-lg bg-pink px-4 py-2.5 text-center text-sm font-medium transition hover:brightness-110"
-          >
-            RSVP on Partiful
+            <svg aria-hidden="true" className="rays">
+              <use href="#rays" />
+            </svg>
+          </h1>
+          <p className="lead">
+            Philly’s community for people building with AI.
+            <br className="wide-break" /> Meetups, live demos, and hands-on workshops.
+          </p>
+          <div className="actions">
+            <Link href="/events" className="pill pink lift">
+              Explore events{" "}
+              <svg className="icon down">
+                <use href="#right" />
+              </svg>
+            </Link>
+            <PanelButton className="recap" panel="recap">
+              <span className="circle">
+                <svg className="icon">
+                  <use href="#play" />
+                </svg>
+              </span>
+              Watch recap
+            </PanelButton>
+          </div>
+          <div className="members">
+            <div className="faces" aria-hidden="true">
+              <img src="/images/e4-05.webp" alt="" />
+              <img src="/images/e4-06.webp" alt="" />
+              <img src="/images/e4-08.webp" alt="" />
+              <img src="/images/e1-17.webp" alt="" />
+            </div>
+            <span>
+              <b>200+</b> community members
+            </span>
+          </div>
+        </div>
+        <div className="collage">
+          <img
+            className="mac"
+            src="/images/philly-mac.webp"
+            alt="A smiling pixel computer flanked by Philadelphia City Hall and One Liberty Place"
+            width="1402"
+            height="1122"
+            fetchPriority="high"
+          />
+          <Screen>
+            <svg viewBox="0 0 1402 1122" aria-hidden="true" className="screen-fx">
+              <g transform="matrix(1 .137 -.17 1 593 345)">
+                <g className="blink">
+                  <path fill="#090909" d="M-6-6H150V81H-6z" />
+                  <path fill="currentColor" d="M-1 45h33v12H-1zm108 0h33v12h-33z" />
+                </g>
+                <g className="hearts">
+                  <path fill="#090909" d="M-30-19H183V91H-30z" />
+                  <path
+                    id="heart"
+                    fill="currentColor"
+                    d="M-23 4h13V-9h26V4h13V-9h26V4h13v39H55v13H42v13H29v13H16V69H3V56h-13V43h-13Z"
+                  />
+                  <use href="#heart" x="107" />
+                </g>
+              </g>
+            </svg>
+            <svg className="pixel-pointer" viewBox="0 0 30 36" aria-hidden="true">
+              <path
+                d="M1 1h4v3h4v3h4v3h4v3h4v3h4v3h3v3h-11l5 10-7 3-5-11-9 7Z"
+                fill="white"
+                stroke="#111318"
+                strokeWidth="2.3"
+                strokeLinejoin="miter"
+              />
+            </svg>
+          </Screen>
+        </div>
+      </section>
+      <section className="upcoming" id="events" aria-label="Next event">
+        <div className="container event-line">
+          <PanelButton className="event-identity" panel="soiree" aria-label={`View ${nextEvent.title} details`}>
+            <span className="date-tile">
+              <span>{nextEvent.date.split(" ")[0]}</span>
+              {nextEvent.date.split(" ")[1]}
+            </span>
+            <span className="event-name">
+              <span className="label">
+                <i></i>Next event
+              </span>
+              <strong>{nextEvent.title}</strong>
+            </span>
+          </PanelButton>
+          <div className="details">
+            <time dateTime={nextEvent.start}>
+              <svg className="icon">
+                <use href="#clock" />
+              </svg>
+              {nextEvent.day.slice(0, 3)}, {nextEvent.date} <span>·</span> {nextEvent.time}
+            </time>
+            <a href={links.map} target="_blank" rel="noopener">
+              <svg className="icon">
+                <use href="#pin" />
+              </svg>
+              {nextEvent.venue}
+            </a>
+          </div>
+          <a className="pill light" href={links.rsvp} target="_blank" rel="noopener">
+            RSVP on Partiful{" "}
+            <svg className="icon">
+              <use href="#out" />
+            </svg>
           </a>
         </div>
-      </div>
+      </section>
 
-      <a
-        href={links.instagram}
-        target="_blank"
-        rel="noreferrer"
-        className="block rounded-lg border border-fg/10 bg-base-2 px-4 py-2.5 text-center text-[13px] font-medium text-fg/80 transition hover:border-fg/25"
-      >
-        Follow @vibecodephilly
-      </a>
+      <Archive compact />
+
+      <section className="involve" id="involve" aria-labelledby="involve-title">
+        <div className="container involve-layout">
+          <div className="photo-stack">
+            <div className="photo print-one">
+              <img
+                loading="lazy"
+                src="/events/e1-05.jpg"
+                alt="Two attendees trading ideas at the first Philly meetup"
+              />
+            </div>
+            <div className="photo print-two">
+              <img loading="lazy" src="/events/e4-01.jpg" alt="Group photo from Vibe Code Philly in April 2026" />
+            </div>
+            <svg aria-hidden="true" className="spark">
+              <use href="#spark" />
+            </svg>
+            <svg aria-hidden="true" className="spark small">
+              <use href="#spark" />
+            </svg>
+            <svg className="stamp" aria-hidden="true" viewBox="0 0 134 134">
+              <circle cx="67" cy="67" r="64" fill="#f8f7f1" stroke="currentColor" strokeWidth="3" />
+              <path id="ring" d="M67 67m-44 0a44 44 0 1 1 88 0a44 44 0 1 1-88 0" fill="none" />
+              <text textLength="272">
+                <textPath href="#ring">MADE IN PHILLY ★ MADE IN PHILLY ★ </textPath>
+              </text>
+              <g fill="currentColor">
+                <path d="M48 42h10v19H48zm27 0h10v19H75zM36 70h10v10H36zm10 10h10v9H46zm10 9h22v9H56zm22-9h10v9H78zm10-10h10v10H88z" />
+              </g>
+            </svg>
+          </div>
+          <div className="opportunities">
+            <h2 id="involve-title">Get involved</h2>
+            <Link href="/talent">
+              Join the talent network{" "}
+              <svg className="icon">
+                <use href="#out" />
+              </svg>
+            </Link>
+            <Link href="/showcase">
+              Showcase a project{" "}
+              <svg className="icon">
+                <use href="#out" />
+              </svg>
+            </Link>
+            <Link href="/events#speak">
+              Speak or demo{" "}
+              <svg className="icon">
+                <use href="#out" />
+              </svg>
+            </Link>
+            <Link href="/partner">
+              Partner with us{" "}
+              <svg className="icon">
+                <use href="#out" />
+              </svg>
+            </Link>
+          </div>
+        </div>
+      </section>
     </>
-  );
-}
-
-function Sidebar() {
-  return (
-    <div className="space-y-4">
-      <NextEventCard />
-
-      <div className="pt-4">
-        <p className="label mb-2">Get involved</p>
-        <ul>
-          {involved.map((item) => (
-            <li key={item.href}>
-              <Link
-                href={item.href}
-                className="group flex items-center justify-between border-b border-fg/10 py-3 text-[13px]"
-              >
-                <span>
-                  <span className="block font-medium">{item.title}</span>
-                  <span className="text-fg/50">{item.body}</span>
-                </span>
-                <span className="text-fg/30 transition group-hover:translate-x-0.5 group-hover:text-pink">→</span>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </div>
-    </div>
-  );
-}
-
-export default function Home() {
-  return (
-    <div className="mx-auto grid max-w-6xl gap-8 px-5 py-8 md:px-8 lg:grid-cols-[1fr_280px] lg:gap-10">
-      <div className="min-w-0 space-y-6">
-        <div className="relative aspect-[4/5] overflow-hidden rounded-2xl bg-base-2 sm:aspect-[17/10]">
-          <HeroVideo />
-        </div>
-
-        <div className="flex flex-wrap gap-x-8 gap-y-2 text-[13px] text-fg/50">
-          <p>
-            <span className="mr-1.5 text-xl font-semibold text-pink">200+</span>
-            community members
-          </p>
-          <p>
-            <span className="mr-1.5 text-xl font-semibold text-pink">All</span>
-            skill levels welcome
-          </p>
-        </div>
-      </div>
-
-      <aside className="lg:row-span-2">
-        <div className="lg:sticky lg:top-24">
-          <Sidebar />
-        </div>
-      </aside>
-
-      <div className="min-w-0 space-y-12">
-        {events.map((e) => (
-          <section key={e.n}>
-            <p className="mb-3 text-[13px]">
-              <span className="font-medium">Event {String(e.n).padStart(2, "0")}</span>
-              <span className="ml-2 text-fg/50">{e.date}</span>
-            </p>
-            <PhotoGrid photos={e.photos} title={`Vibe Code Philly Event ${String(e.n).padStart(2, "0")}`} date={e.date} />
-          </section>
-        ))}
-      </div>
-    </div>
   );
 }

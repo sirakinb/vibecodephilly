@@ -1,9 +1,9 @@
 # Vibe Code Philly
 
-Site for Vibe Code Philly: events, talent network and partnerships.
+Philadelphia's AI builder community website.
 
-Next.js (App Router) + Tailwind v4. `npm run dev` to develop.
+Run `npm ci` and `npm run dev` for local development. Run `npm run build` and `npm start` to preview the Next.js production build.
 
-- Event photos: `public/events/`, metadata in `src/data/photos.json` (exported from the Drive folder by `_media/pick.py`, which is git-ignored).
-- Links (Partiful, Instagram, LinkedIn), events, talks: `src/data/site.ts`.
-- Forms (talent, partner, speak, showcase) submit to `src/app/actions.ts`. Submissions are only logged until a database is connected.
+- Edit the upcoming event, RSVP, map and archive entries in `src/data/site.ts`. Update the matching invitation and calendar file under `public/`.
+- Albums use photos and clips in `public/events/` and smaller covers in `public/images/`. The home page shows photo and video albums. The full archive includes flyers.
+- The Talent, Partner, speaker and Showcase forms submit through `src/app/actions.ts` to the existing CRM. Save draft stores answers in the current browser only. A successful submission clears the draft.
