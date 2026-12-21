@@ -5,8 +5,10 @@ An MCP server lets an AI tool look things up and make changes for you. This one 
 It lives in the same Cloudflare Worker as everything else that touches the database:
 
 ```
-https://vibecodephilly-submissions.vibecodephilly.workers.dev/mcp
+https://vibecodephl.com/mcp
 ```
+
+The older address, `https://vibecodephilly-submissions.vibecodephilly.workers.dev/mcp`, still works, but use the one above. A web sign-in belongs to the address it was made at, so a team should stick to one.
 
 Every teammate has their own token. A token is either `read` (look things up) or `manage` (look things up and make changes). Every change made with a token is written to the audit trail under the token's label, and shows in the portal under Activity and on the person's timeline.
 
@@ -46,7 +48,7 @@ wrangler d1 execute vibecodephilly --remote --command "SELECT id, label, access,
 Paste this address into the app, wherever it asks for a remote MCP server:
 
 ```
-https://vibecodephilly-submissions.vibecodephilly.workers.dev/mcp
+https://vibecodephl.com/mcp
 ```
 
 The app opens a Vibe Code Philly page in your browser. What happens there:
@@ -105,13 +107,13 @@ To offer it to the whole workspace, an admin publishes it from the Admin Console
 These tools can use web sign-in as well. Add the server with no header and ask the tool to sign in:
 
 ```
-claude mcp add --transport http vibe-code-philly https://vibecodephilly-submissions.vibecodephilly.workers.dev/mcp --scope user
+claude mcp add --transport http vibe-code-philly https://vibecodephl.com/mcp --scope user
 ```
 
 then `/mcp` inside Claude Code and choose to authenticate. For Codex:
 
 ```
-codex mcp add vibe-code-philly --url https://vibecodephilly-submissions.vibecodephilly.workers.dev/mcp
+codex mcp add vibe-code-philly --url https://vibecodephl.com/mcp
 codex mcp login vibe-code-philly
 ```
 
@@ -150,7 +152,7 @@ The server takes the token in a header: `Authorization: Bearer <token>`. In the 
 ### Claude Code
 
 ```
-claude mcp add --transport http vibe-code-philly https://vibecodephilly-submissions.vibecodephilly.workers.dev/mcp --header "Authorization: Bearer <token>" --scope user
+claude mcp add --transport http vibe-code-philly https://vibecodephl.com/mcp --header "Authorization: Bearer <token>" --scope user
 ```
 
 `--scope user` makes it available in every project on your machine. Leave it off to add it to the current project only. Check it with `claude mcp list`, which should show the server as connected, or with `/mcp` inside Claude Code.
@@ -166,14 +168,14 @@ export VCP_MCP_TOKEN="<token>"
 Then:
 
 ```
-codex mcp add vibe-code-philly --url https://vibecodephilly-submissions.vibecodephilly.workers.dev/mcp --bearer-token-env-var VCP_MCP_TOKEN
+codex mcp add vibe-code-philly --url https://vibecodephl.com/mcp --bearer-token-env-var VCP_MCP_TOKEN
 ```
 
 That writes the same thing you could add by hand to `~/.codex/config.toml`:
 
 ```toml
 [mcp_servers.vibe-code-philly]
-url = "https://vibecodephilly-submissions.vibecodephilly.workers.dev/mcp"
+url = "https://vibecodephl.com/mcp"
 bearer_token_env_var = "VCP_MCP_TOKEN"
 ```
 
@@ -191,7 +193,7 @@ Or by hand, in `~/.t3/userdata/settings.json`, with the token in an environment 
 {
   "mcpServers": {
     "vibe-code-philly": {
-      "url": "https://vibecodephilly-submissions.vibecodephilly.workers.dev/mcp",
+      "url": "https://vibecodephl.com/mcp",
       "headers": { "Authorization": "Bearer ${VCP_MCP_TOKEN}" }
     }
   }
@@ -203,7 +205,7 @@ Sessions pick the server up the next time they start. If you already added it to
 ### Trying it without an AI tool
 
 ```
-curl -s https://vibecodephilly-submissions.vibecodephilly.workers.dev/mcp \
+curl -s https://vibecodephl.com/mcp \
   -H "Authorization: Bearer <token>" -H "Content-Type: application/json" \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_stats","arguments":{}}}'
 ```

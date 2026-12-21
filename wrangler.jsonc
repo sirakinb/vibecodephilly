@@ -8,10 +8,18 @@
   // The newest date the installed wrangler (4.92.0) can run locally. Safe to raise
   // after upgrading wrangler; the Worker uses nothing that depends on it.
   "compatibility_date": "2026-05-01",
-  // Served at vibecodephilly-submissions.vibecodephilly.workers.dev only; no per-version
-  // preview addresses.
+  // Served at vibecodephilly-submissions.vibecodephilly.workers.dev (what the website
+  // calls); no per-version preview addresses.
   "workers_dev": true,
   "preview_urls": false,
+  // The MCP server's public address is https://vibecodephl.com/mcp. Only the MCP
+  // endpoint and its sign-in pages are routed on the site's domain; everything else on
+  // vibecodephl.com still goes to the website on Vercel.
+  "routes": [
+    { "pattern": "vibecodephl.com/mcp*", "zone_name": "vibecodephl.com" },
+    { "pattern": "vibecodephl.com/oauth/*", "zone_name": "vibecodephl.com" },
+    { "pattern": "vibecodephl.com/.well-known/oauth-*", "zone_name": "vibecodephl.com" }
+  ],
   "observability": { "enabled": true },
   // The scheduled sync (worker/sync.ts): once a minute, one source and one small piece
   // of work per run. Its secrets are set with `wrangler secret put`, never here:
