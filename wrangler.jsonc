@@ -1,0 +1,23 @@
+{
+  // The submissions Worker (worker/index.ts): the only thing that writes to the D1
+  // database. The website itself deploys to Vercel and calls this Worker.
+  // Its shared secret is set with `wrangler secret put SUBMISSIONS_TOKEN`, never here.
+  "name": "vibecodephilly-submissions",
+  "main": "worker/index.ts",
+  // The newest date the installed wrangler (4.92.0) can run locally. Safe to raise
+  // after upgrading wrangler; the Worker uses nothing that depends on it.
+  "compatibility_date": "2026-05-01",
+  // Served at vibecodephilly-submissions.vibecodephilly.workers.dev only; no per-version
+  // preview addresses.
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": { "enabled": true },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "vibecodephilly",
+      "database_id": "5e77b155-de3c-48e4-9c93-51d7121c662d",
+      "migrations_dir": "migrations"
+    }
+  ]
+}
