@@ -49,13 +49,15 @@ Both run on the same shape as the forms: browser, then the site's server code, t
 2. If the email is not found, they can try their name as it appears on their RSVP. It must match one guest exactly (ignoring capitals and extra spaces).
 3. If that is not found either, they check in with a name and email and are recorded as a walk-in.
 
+Guests can check themselves in from the start of the event's day in Philadelphia until 12 hours after it starts (`src/lib/door/window.ts`). Outside that the page says check-in has not opened yet, or has closed, and the Worker refuses a check-in sent anyway. A master login can open or close it by hand for any event, from Events in the portal, and can hand it back to the schedule. Staff checking guests in from the door view are never held to it.
+
 Guests are not asked for a birthday. The table and the Worker endpoint for one exist (migration 0004, `worker/door.ts`) but nothing on the site calls them.
 
 A person with both a Partiful and an Eventbrite RSVP is one guest, and anyone is checked in once per event however many times or devices they try. Guests who said maybe, declined or cancelled can still check in; staff see how they RSVPed. A reply never describes anyone but the person checking in, and a lookup that finds nobody says only that.
 
 **The admin portal** is at `/admin`. Staff sign in at `/admin/login` with a passcode. There are three kinds of login:
 
-- `master`: every event, plus private guest details (email, answers, website forms and history across events)
+- `master`: everything. The portal is the CRM for this role (see The CRM, below)
 - `events`: every event, door view only
 - `event`: one event, door view only
 
@@ -69,7 +71,7 @@ The site needs one more environment variable, on Vercel and in `.env.local`:
 
 - `ADMIN_SESSION_SECRET`: at least 32 random characters, used to sign the admin session cookie. Make one with `openssl rand -base64 48`. Without it nobody can sign in. Changing it signs everyone out.
 
-The Worker needs no new secrets. It can take one optional variable, `ADMIN_LOGIN_DELAY_MS` (default 400), the pause after a wrong passcode.
+The Worker needs no new secrets. It can take two optional variables: `ADMIN_LOGIN_DELAY_MS` (default 400), the pause after a wrong passcode, and `MCP_ALLOWED_ORIGINS`, the web pages allowed to call the MCP server from a browser (none by default; see docs/mcp.md).
 
 To create a login (the script only prints; it never touches a database):
 
@@ -89,6 +91,33 @@ wrangler d1 execute vibecodephilly --remote --command "UPDATE admin_logins SET r
 The event must exist in the `events` table and its guests in `registrations`. The scheduled sync (below) keeps both current: an RSVP made while the door is open is on the list within about ten minutes, and on staff screens at the next check-in after that, or within five minutes.
 
 To try it locally, run the Worker as described above, add `ADMIN_SESSION_SECRET` to `.env.local`, and create a login with `--local` in place of `--remote`.
+
+## The CRM
+
+A master login gets the whole portal. The other two roles see none of it: the website refuses them before asking the Worker, the Worker refuses them from the login's row in the database (`worker/crm-http.ts`), and to them every page below is "not found".
+
+- **People** (`/admin/people`): everyone, a page at a time. Search matches the start of a word in a name or of an email. Filter by email status, attended, returning guests (two or more events), an event, a website form or a tag. Sort by name, last seen, newest or most events. The search and filters are in the address, so a list can be bookmarked.
+- **A person** (`/admin/people/<id>`): who they are, every email and where each stands on the email list, beside one timeline of everything known: each RSVP with their answers, each check-in and who made it, each website form, email-list changes, notes and every change staff made. From here a master login can correct the name, add notes, add and remove tags, unsubscribe them from email, and merge the record with another that is the same human.
+- **Events** (`/admin`): every event with its RSVP, going and checked-in counts, its guest check-in switch, and the way to its door view, its sign and QR code, and its people. New event makes one by hand, for something that is not on Partiful or Eventbrite: it gets a readable id from its title and day, and the sync never changes it.
+- **Sync health** (`/admin/sync`): each source's state, recent runs, totals, and Run now. When a source is failing or has stopped, every page of the portal says so in a pink bar across the top.
+- **Activity** (`/admin/activity`): every change made from the portal or over MCP, with who made it.
+
+How the changes behave:
+
+- **Correcting a name** wins over every name that arrives from a form, an RSVP or the email list from then on, and is sent to Resend for that person's addresses.
+- **Unsubscribing** sets every address the person has to unsubscribed and moves `updated_at`, so the next `resend_push` sends it to Resend. Nothing can set it back: the pull only ever turns `unsubscribed` on and the push only ever sends `unsubscribed: true`. There is no undo in the portal.
+- **Merging** follows the sync's own rule: the older record carries on, the newer stays only as a pointer (`people.merged_into`), and every identity, RSVP, arrival, form, email, note, tag and audit line moves across. Nothing is deleted, and the old address of the record goes to the one that carries on. There is no undo.
+- **The audit trail** (`audit_log`) gets a line for every change to a person, an event or a check-in, written with the change: which login or MCP token, when, what. Staff check-ins and undos at the door are recorded too, for every role.
+
+### How the People list stays fast
+
+Working out one person's summary means reading every row linked to them, which is fine for one person and far too much for a list. So the summary is kept in `person_index`, one row per person, with `person_terms` for search, and a page of people is read through an index however many people there are (`worker/crm-index.ts`). It is brought up to date at once after any change made in the portal or over MCP, within five minutes after anything the sync brings in (the `people` run asks each table what moved, by an indexed timestamp), and everyone is gone over again once a week. If the list ever looks wrong, Run now on People in Sync health puts it right.
+
+The count above a list stops at 1,000, and the totals on the stats tool are worked out at most every half hour, so neither means counting every row on every request.
+
+## The MCP server
+
+Teammates' AI tools (Claude Code, Codex, T3 Code) can read and manage the same data through an MCP server at `/mcp` on the Worker, each with their own token. [docs/mcp.md](docs/mcp.md) has what it does, how to make and revoke a token, and how to connect.
 
 ## People, events and the email list: the scheduled sync
 
@@ -117,7 +146,7 @@ Each tick runs one source, and each run does one small piece of work, which keep
 | `eventbrite` | The same, for the organization's Eventbrite events | The same |
 | `resend_pull` | Reads the whole Resend audience and applies unsubscribes, people added there by hand, and contacts deleted there | Every 15 minutes |
 | `resend_push` | Sends new people, changed names and unsubscribes to Resend, 20 a run | Every 5 minutes when anything is waiting |
-| `people` | Links any row that has no person yet. Once a day: tidies up and drops run history older than 30 days | Every 5 minutes |
+| `people` | Links any row that has no person yet, and brings the People list's index up to date with what moved. Once a day: tidies up and drops run history older than 30 days | Every 5 minutes |
 
 Events: a new listing gets an event with a readable id (`brunch-and-building-2026-12-12`). A Partiful and an Eventbrite listing become the same event only when they fall on the same local day and every word of the shorter title is in the longer one. An event the sync made follows its listing if the host renames or moves it. An event made by hand is never changed.
 
@@ -176,6 +205,6 @@ rm /tmp/guests.sql
 
 Rows loaded this way get their person and go on to Resend at the next `people` run. `scripts/import-eventbrite.mjs`, `scripts/import-resend.mjs` and `scripts/push-resend.mjs` are the same kind of fallback for the other sources.
 
-To roll the database back there is a full export from before this work in `~/vcp-backups/`. To roll the Worker back: `wrangler deployments list`, then `wrangler rollback <version-id>`.
+To roll the database back there is a full export from before each stage of this work in `~/vcp-backups/` (take a new one with `wrangler d1 export vibecodephilly --remote --output <file>` before applying a migration). To roll the Worker back: `wrangler deployments list`, then `wrangler rollback <version-id>`. The migrations only add to the database, so an older Worker runs against the newer schema.
 
-`npm test` runs the tests with Node's built-in runner (Node 24 or later). They run the real Worker code against an in-memory SQLite database and never touch the network. When a form's fields change, update `schema.ts` to match and redeploy the Worker; a test fails if they drift.
+`npm test` runs the tests with Node's built-in runner (Node 24 or later). They run the real Worker code against an in-memory SQLite database and never touch the network. That database also refuses what D1 refuses and plain SQLite allows (more than five SELECTs joined by UNION in one statement), so such a query fails in a test and not on the live system. When a form's fields change, update `schema.ts` to match and redeploy the Worker; a test fails if they drift.

@@ -38,4 +38,16 @@ export function shortDate(iso: string | null | undefined): string {
   return date ? plain(new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: ZONE }).format(date)) : "";
 }
 
+// "Dec 21, 2026, 5:42 PM"
+export function dateTime(iso: string | null | undefined): string {
+  const date = parse(iso);
+  return date ? plain(new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit", timeZone: ZONE }).format(date)) : "";
+}
+
+// "Mon, Dec 21, 5:30 PM", for a table of events.
+export function eventShort(iso: string | null | undefined): string {
+  const date = parse(iso);
+  return date ? plain(new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit", timeZone: ZONE }).format(date)) : "";
+}
+
 export const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];

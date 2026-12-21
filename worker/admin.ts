@@ -12,10 +12,12 @@
 //   GET    /admin/events/:event/guest?id=           everything about one person (master)
 //   POST   /admin/events/:event/check-ins           check a guest or a walk-in in
 //   DELETE /admin/events/:event/check-ins/:id       undo a check-in
+//   /admin/crm/...                                  the CRM, master only (worker/crm-http.ts)
 import { checkSecret, parsePasscode } from "../src/lib/door/passcode";
 import { EVENT_ID, UUID, cleanEmail, cleanName, isRole, type Role } from "../src/lib/door/rules";
+import { afterCheckIn, afterUndo, type Actor } from "./crm";
+import { crm } from "./crm-http";
 import { attempts, callerKey, clock, countAttempt, invalid, later, notFound, readObject, reply, type Background, type Database, type Env } from "./http";
-import { linkPeople } from "./identity";
 import { arrivalFor, eventRegistrations, familiarFaces, getEvent, insightsFor, isFamiliar, mergePeople, recordCheckIn, touchEvent, type CheckInRow, type EventRow } from "./people";
 
 type Login = { id: string; label: string; role: Role; eventId: string | null };
@@ -29,6 +31,8 @@ const toLogin = (row: Pick<LoginRow, "id" | "label" | "role" | "event_id">): Log
   isRole(row.role) ? { id: row.id, label: row.label, role: row.role, eventId: row.event_id } : null;
 
 const canOpen = (login: Login, eventId: string) => login.role !== "event" || login.eventId === eventId;
+// Who a change is recorded against in the audit trail.
+const actorFor = (login: Login): Actor => ({ kind: "login", id: login.id, label: login.label, via: "portal" });
 
 // A fixed stand-in, so an unknown login id costs the same work as a real one.
 const NOBODY = { salt: "00".repeat(16), hash: "00".repeat(32), iterations: 10_000 };
@@ -224,15 +228,19 @@ async function staffCheckIn(request: Request, db: Database, login: Login, event:
   } else return invalid();
 
   if (!outcome) return reply(409, { ok: false, error: "conflict" });
-  // The arrival gets its person. The sync links any arrival this misses.
-  const checkedIn = outcome.checkIn.id;
-  if (outcome.created) await later(background, "admin: link person", () => linkPeople(db, { only: { table: "check_ins", id: checkedIn } }));
+  // The arrival gets its person and its line in the audit trail, after the reply. The
+  // sync links any arrival this misses.
+  const { id: checkedIn, name: checkedInName, registration_id: listed } = outcome.checkIn;
+  if (outcome.created) await later(background, "admin: after check-in", () => afterCheckIn(db, actorFor(login), event.id, checkedIn, checkedInName, !listed));
   return reply(200, { ok: true, created: outcome.created, checkInId: outcome.checkIn.id, snapshot: await snapshot(db, login, event) });
 }
 
-async function undo(db: Database, login: Login, event: EventRow, checkInId: string): Promise<Response> {
+async function undo(db: Database, login: Login, event: EventRow, checkInId: string, background?: Background): Promise<Response> {
   if (!UUID.test(checkInId)) return invalid();
+  // Who is being undone, for the audit trail: once the row is gone there is no telling.
+  const before = await db.prepare("SELECT id, name, person_id FROM check_ins WHERE id = ? AND event_id = ?").bind(checkInId, event.id).first<{ id: string; name: string; person_id: string | null }>();
   const [removed] = await db.batch([db.prepare("DELETE FROM check_ins WHERE id = ? AND event_id = ?").bind(checkInId, event.id), touchEvent(db, event.id)]);
+  if (before && removed.meta.changes > 0) await later(background, "admin: after undo", () => afterUndo(db, actorFor(login), event.id, before));
   // Already gone is fine: two staff tapping undo both end with the guest not checked in.
   return reply(200, { ok: true, removed: removed.meta.changes > 0, snapshot: await snapshot(db, login, event) });
 }
@@ -243,10 +251,13 @@ const wrongMethod = () => reply(405, { ok: false, error: "method not allowed" })
 export async function admin(request: Request, env: Env, parts: string[], background?: Background): Promise<Response> {
   const { method } = request;
   if (parts.length === 1 && parts[0] === "login") return method === "POST" ? signIn(request, env) : wrongMethod();
-  if (parts[0] !== "events" || parts.length > 4) return notFound();
+  const forCrm = parts[0] === "crm" && parts.length > 1;
+  if (!forCrm && (parts[0] !== "events" || parts.length > 4)) return notFound();
 
   const login = await currentLogin(request, env.DB);
   if (!login) return refused();
+  // The CRM checks the role itself: master only.
+  if (forCrm) return crm(request, env, parts.slice(1), login);
   const [, eventId, action, itemId] = parts;
   if (!eventId) return method === "GET" ? listEvents(env.DB, login) : wrongMethod();
 
@@ -257,7 +268,7 @@ export async function admin(request: Request, env: Env, parts: string[], backgro
   const url = new URL(request.url);
 
   if (action === "check-ins") {
-    if (itemId) return method === "DELETE" ? undo(env.DB, login, event, itemId) : wrongMethod();
+    if (itemId) return method === "DELETE" ? undo(env.DB, login, event, itemId, background) : wrongMethod();
     return method === "POST" ? staffCheckIn(request, env.DB, login, event, background) : wrongMethod();
   }
   if (itemId) return notFound();

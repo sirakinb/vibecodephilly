@@ -18,16 +18,31 @@ export type DoorResult =
   | { state: "busy" }
   // The event is not there.
   | { state: "gone" }
+  // Guest check-in for this event is not open (see window.ts).
+  | { state: "closed" }
   // Not saved. Safe to try again with the same answers.
   | { state: "failed" };
 
 type Welcome = { result: "checked_in" | "already" | "not_found"; guest?: { firstName: string; partySize: number; returning: boolean }; checkedInAt?: string; checkInId?: string; askBirthday?: boolean };
 
-export async function loadDoorEvent(eventId: string, options: WorkerOptions = {}): Promise<{ state: "open"; event: DoorEvent; guestList: boolean } | { state: "gone" } | { state: "failed" }> {
+// Why guests cannot check in right now: the day has not come, it is over, or a host
+// has closed it. `opensAt` is when the event's day starts in Philadelphia, UTC.
+export type DoorClosed = { reason: "before" | "after" | "override"; opensAt: string | null };
+
+export async function loadDoorEvent(
+  eventId: string,
+  options: WorkerOptions = {},
+): Promise<{ state: "open"; event: DoorEvent; guestList: boolean } | { state: "closed"; event: DoorEvent; closed: DoorClosed } | { state: "gone" } | { state: "failed" }> {
   if (!EVENT_ID.test(eventId)) return { state: "gone" };
-  const reply = await callWorker<{ event: DoorEvent; guestList: boolean }>(`/door/events/${eventId}`, options);
-  if (reply.ok) return { state: "open", event: reply.data.event, guestList: reply.data.guestList };
-  return reply.status === 404 ? { state: "gone" } : { state: "failed" };
+  const reply = await callWorker<{ event: DoorEvent; guestList: boolean; checkIn?: { open?: unknown; reason?: unknown; opensAt?: unknown } }>(`/door/events/${eventId}`, options);
+  if (!reply.ok) return reply.status === 404 ? { state: "gone" } : { state: "failed" };
+  const { event, guestList, checkIn } = reply.data;
+  // The Worker only mentions `checkIn` when it is closed.
+  if (checkIn?.open === false) {
+    const reason = checkIn.reason === "before" || checkIn.reason === "override" ? checkIn.reason : "after";
+    return { state: "closed", event, closed: { reason, opensAt: typeof checkIn.opensAt === "string" ? checkIn.opensAt : null } };
+  }
+  return { state: "open", event, guestList };
 }
 
 export async function guestCheckIn(eventId: string, input: DoorInput, ip: string | null, options: WorkerOptions = {}): Promise<DoorResult> {
@@ -42,6 +57,7 @@ export async function guestCheckIn(eventId: string, input: DoorInput, ip: string
   const reply = await callWorker<Welcome>(`/door/events/${eventId}/check-in`, { ...options, method: "POST", body });
   if (!reply.ok) {
     if (reply.status === 404) return { state: "gone" };
+    if (reply.status === 403 && reply.error === "check-in closed") return { state: "closed" };
     if (reply.status === 429) return { state: "busy" };
     if (reply.status === 400) return { state: "invalid", message: "Check what you typed and try again." };
     return { state: "failed" };

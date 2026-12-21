@@ -67,6 +67,7 @@ export function CheckIn({ event, guestList }: { event: DoorEventView; guestList:
     } else if (result.state === "invalid") setProblem(result.message);
     else if (result.state === "busy") setProblem("Too many tries from this network just now. The host at the door can check you in.");
     else if (result.state === "gone") setProblem("This check-in link isn’t active any more. The host at the door can check you in.");
+    else if (result.state === "closed") setProblem("Check-in for this event has closed. The host at the door can check you in.");
     // Whatever was typed stays in the form, so trying again is one tap.
     else setProblem("That didn’t save. Check your connection and try again.");
   }

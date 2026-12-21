@@ -27,6 +27,29 @@ export default async function Page({ params }: { params: Promise<{ event: string
       </DoorShell>
     );
 
+  // Outside the hours guests can check themselves in: say so, and say when.
+  if (door.state === "closed") {
+    const when = eventWhen(door.event.startsAt);
+    const { reason } = door.closed;
+    return (
+      <DoorShell>
+        <div className="entry door-card">
+          <div className="door-event">
+            <span className="label">Check in</span>
+            <h1>{door.event.title}</h1>
+          </div>
+          <p className="door-lede">
+            {reason === "before"
+              ? `Check-in opens on the day of the event${when ? `, ${when}` : ""}. Come back then and it takes a few seconds.`
+              : reason === "after"
+                ? "This event is over, so check-in has closed. Thanks for coming."
+                : "Check-in on this page is closed right now. The host at the door can check you in."}
+          </p>
+        </div>
+      </DoorShell>
+    );
+  }
+
   const { event, guestList } = door;
   return (
     <DoorShell>

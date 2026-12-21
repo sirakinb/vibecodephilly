@@ -19,6 +19,7 @@
 //   GET  /sync/runs              recent runs (?source=, ?limit= up to 100)
 //   POST /sync/run/:source       run one source now and return what it did
 import { clock, invalid, notFound, reply, type Database, type Env } from "./http";
+import { sweepIndex } from "./crm-index";
 import { linkPeople, tidyPeople } from "./identity";
 import { eventbrite } from "./sync-eventbrite";
 import { partiful } from "./sync-partiful";
@@ -34,19 +35,23 @@ const TIDY_EVERY = 24 * 60 * MINUTE;
 const LINK_LIMIT = 300;
 
 // Rows that reached the database some other way (an import script, a link that failed
-// after a check-in) get their person here, and once a day everything is tidied.
+// after a check-in) get their person here, once a day everything is tidied, and the
+// People list's index is brought up to date with whatever has moved (crm-index.ts).
 async function people(env: Env, context: RunContext): Promise<Outcome> {
   const linked = await linkPeople(env.DB, { limit: LINK_LIMIT });
   const tidiedAt = typeof context.cursor.tidiedAt === "string" ? Date.parse(context.cursor.tidiedAt) : NaN;
   const tidyDue = context.force || Number.isNaN(tidiedAt) || context.now - tidiedAt >= TIDY_EVERY;
-  const worked = linked.linked + linked.created + linked.merged + linked.contacts > 0;
-  if (!tidyDue && !worked) return { idle: true, ok: true, counts: {}, nextInMs: 5 * MINUTE };
   const tidied = tidyDue ? await tidyPeople(env.DB) : { contacts: 0, removed: 0 };
+  const swept = await sweepIndex(env.DB, context.cursor, context.now);
+  // Kept whether or not there was work, so the next look starts where this one ended.
+  const cursor = { tidiedAt: tidyDue ? new Date(context.now).toISOString() : context.cursor.tidiedAt, ...swept.cursor };
+  const worked = linked.linked + linked.created + linked.merged + linked.contacts + swept.indexed > 0;
+  if (!tidyDue && !worked) return { idle: true, ok: true, counts: {}, cursor, more: swept.more, nextInMs: 5 * MINUTE };
   return {
     ok: true,
-    counts: { linked: linked.linked, created: linked.created, merged: linked.merged, contacts_added: linked.contacts + tidied.contacts, removed: tidied.removed },
-    cursor: tidyDue ? { tidiedAt: new Date(context.now).toISOString() } : undefined,
-    more: linked.linked >= LINK_LIMIT,
+    counts: { linked: linked.linked, created: linked.created, merged: linked.merged, contacts_added: linked.contacts + tidied.contacts, removed: tidied.removed, indexed: swept.indexed },
+    cursor,
+    more: linked.linked >= LINK_LIMIT || swept.more,
     nextInMs: 5 * MINUTE,
   };
 }
@@ -180,7 +185,31 @@ const describeRun = (row: RunRow) => ({ id: row.id, source: row.source, startedB
 // How long a source may be overdue before the cron itself is taken to have stopped.
 const STALE_MS = 20 * MINUTE;
 
-async function health(db: Database): Promise<Response> {
+// A source's state in one word.
+//   failing   the last run failed
+//   stale     due long ago and not run: the cron has stopped
+//   waiting   never run yet
+//   ok        otherwise
+function statusOf(s: Pick<StateRow, "lease_until" | "next_due_at" | "consecutive_failures" | "last_checked_at">, now: number) {
+  const running = Boolean(s.lease_until && s.lease_until > new Date(now).toISOString());
+  const overdue = !running && (s.next_due_at ? now - Date.parse(s.next_due_at) > STALE_MS : false);
+  const status: "failing" | "stale" | "waiting" | "ok" = s.consecutive_failures > 0 ? "failing" : overdue ? "stale" : !s.last_checked_at ? "waiting" : "ok";
+  return { running, status };
+}
+
+// The sources that need someone's attention right now: failing, stale, or carrying a
+// warning. One small read of `sync_state`, so every portal page can afford to ask.
+export async function syncAlerts(db: Database) {
+  const now = clock.now();
+  const { results } = await db.prepare("SELECT source, next_due_at, lease_until, last_checked_at, last_error, consecutive_failures, warning FROM sync_state").bind().all<StateRow>();
+  return results
+    .map((s) => ({ source: s.source, status: statusOf(s, now).status, error: s.last_error, warning: s.warning }))
+    .filter((s) => s.status === "failing" || s.status === "stale" || s.warning)
+    .sort((a, b) => SOURCES.indexOf(a.source as SourceName) - SOURCES.indexOf(b.source as SourceName));
+}
+
+// Where every source stands, every event listing, and totals. No names or addresses.
+export async function healthReport(db: Database) {
   const now = clock.now();
   const nowIso = new Date(now).toISOString();
   const [states, lastRuns, listings, totals] = await db.batch<Record<string, unknown>>([
@@ -212,13 +241,7 @@ async function health(db: Database): Promise<Response> {
   const sources = (states.results as StateRow[])
     .sort((a, b) => SOURCES.indexOf(a.source as SourceName) - SOURCES.indexOf(b.source as SourceName))
     .map((s) => {
-      const running = Boolean(s.lease_until && s.lease_until > nowIso);
-      const overdue = !running && (s.next_due_at ? now - Date.parse(s.next_due_at) > STALE_MS : false);
-      // failing   the last run failed
-      // stale     due long ago and not run: the cron has stopped
-      // waiting   never run yet
-      // ok        otherwise
-      const status = s.consecutive_failures > 0 ? "failing" : overdue ? "stale" : !s.last_checked_at ? "waiting" : "ok";
+      const { running, status } = statusOf(s, now);
       return {
         source: s.source,
         status,
@@ -234,8 +257,7 @@ async function health(db: Database): Promise<Response> {
         lastRun: runs.get(s.source) ?? null,
       };
     });
-  return reply(200, {
-    ok: true,
+  return {
     now: nowIso,
     healthy: sources.every((s) => s.status === "ok" && !s.warning),
     sources,
@@ -250,8 +272,19 @@ async function health(db: Database): Promise<Response> {
       final: l.final === 1,
       midway: l.midway === 1,
     })),
-    totals: totals.results[0] ?? {},
-  });
+    totals: (totals.results[0] ?? {}) as Record<string, number>,
+  };
+}
+
+const health = async (db: Database) => reply(200, { ok: true, ...(await healthReport(db)) });
+
+// Recent runs, newest first, for one source or all of them.
+export async function recentRuns(db: Database, source: SourceName | null, limit: number) {
+  const { results } = await db
+    .prepare("SELECT id, source, started_by, started_at, finished_at, ok, counts, error FROM sync_runs WHERE (?1 IS NULL OR source = ?1) ORDER BY started_at DESC, id LIMIT ?2")
+    .bind(source, limit)
+    .all<RunRow>();
+  return results.map(describeRun);
 }
 
 async function history(db: Database, url: URL): Promise<Response> {
@@ -259,11 +292,7 @@ async function history(db: Database, url: URL): Promise<Response> {
   if (source !== null && !isSource(source)) return invalid("unknown source");
   const asked = Number(url.searchParams.get("limit") ?? 20);
   const limit = Number.isInteger(asked) && asked >= 1 && asked <= 100 ? asked : 20;
-  const { results } = await db
-    .prepare("SELECT id, source, started_by, started_at, finished_at, ok, counts, error FROM sync_runs WHERE (?1 IS NULL OR source = ?1) ORDER BY started_at DESC, id LIMIT ?2")
-    .bind(source, limit)
-    .all<RunRow>();
-  return reply(200, { ok: true, runs: results.map(describeRun) });
+  return reply(200, { ok: true, runs: await recentRuns(db, source, limit) });
 }
 
 // Handles /sync/... requests. `parts` is the path after /sync, split on "/".

@@ -7,10 +7,18 @@
 //
 // Privacy rule for everything here: a reply only ever describes the person checking in.
 // A lookup that finds nobody says exactly that and nothing else, whatever the reason.
+//
+// Guests can check in from the start of the event's day in Philadelphia until 12 hours
+// after it starts, unless a master login has opened or closed it by hand
+// (src/lib/door/window.ts). Outside that, the event is still described, with a
+// `checkIn` saying it is closed and why, and a check-in is refused with 403
+// "check-in closed". While it is open the replies are exactly as they always were.
+// Staff using the door view are not held to it.
 import { EVENT_ID, UUID, cleanEmail, cleanName, firstName, nameKey, validBirthday } from "../src/lib/door/rules";
+import { checkInWindow, type CheckInWindow } from "../src/lib/door/window";
 import { attempts, callerKey, clock, countAttempt, invalid, later, notFound, readObject, reply, type Background, type Env } from "./http";
 import { linkPeople } from "./identity";
-import { arrivalFor, eventRegistrations, familiarFaces, getEvent, mergePeople, recordCheckIn, type CheckInRow, type EventRow, type Person } from "./people";
+import { arrivalFor, eventRegistrations, familiarFaces, mergePeople, recordCheckIn, type CheckInRow, type EventRow, type Person } from "./people";
 
 // Lookups that find nobody, per network, per event. Generous, since a whole venue can
 // share one address, but enough to stop someone working through a list of guesses.
@@ -22,10 +30,10 @@ const BIRTHDAY_WINDOW_MS = 12 * 60 * 60_000;
 
 const publicEvent = (event: EventRow) => ({ id: event.id, title: event.title, startsAt: event.starts_at, venue: event.venue });
 
-async function describe(env: Env, event: EventRow): Promise<Response> {
+async function describe(env: Env, event: EventRow, window: CheckInWindow): Promise<Response> {
   const row = await env.DB.prepare("SELECT 1 AS found FROM registrations WHERE event_id = ? LIMIT 1").bind(event.id).first<{ found: number }>();
   // `guestList` is false when nobody has RSVPed, so the page can go straight to names.
-  return reply(200, { ok: true, event: publicEvent(event), guestList: Boolean(row) });
+  return reply(200, { ok: true, event: publicEvent(event), guestList: Boolean(row), ...(window.open ? {} : { checkIn: { open: false, reason: window.reason, opensAt: window.opensAt } }) });
 }
 
 async function welcome(env: Env, event: EventRow, outcome: { created: boolean; checkIn: CheckInRow }, name: string, background?: Background): Promise<Response> {
@@ -151,8 +159,12 @@ export async function door(request: Request, env: Env, parts: string[], backgrou
   if (action !== undefined && action !== "check-in" && action !== "birthday") return notFound();
   if (request.method !== (action ? "POST" : "GET")) return reply(405, { ok: false, error: "method not allowed" });
 
-  const event = EVENT_ID.test(eventId) ? await getEvent(env.DB, eventId) : null;
+  const event = EVENT_ID.test(eventId) ? await env.DB.prepare("SELECT id, title, starts_at, venue, check_in FROM events WHERE id = ?").bind(eventId).first<EventRow & { check_in: string | null }>() : null;
   if (!event) return notFound();
-  if (!action) return describe(env, event);
-  return action === "check-in" ? checkIn(request, env, event, background) : birthday(request, env, event);
+  const window = checkInWindow(event.starts_at, event.check_in, clock.now());
+  if (!action) return describe(env, event, window);
+  // A birthday is not an arrival: it has its own rule, twelve hours from the check-in.
+  if (action === "birthday") return birthday(request, env, event);
+  if (!window.open) return reply(403, { ok: false, error: "check-in closed" });
+  return checkIn(request, env, event, background);
 }

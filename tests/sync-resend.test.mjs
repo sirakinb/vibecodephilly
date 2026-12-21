@@ -306,8 +306,10 @@ test("pull reads a large audience a bounded amount per run, and only judges dele
   assert.deepEqual([second.counts.contacts, second.counts.deleted_in_resend, second.more], [100, 1, false]);
   // Each run gives at most 400 new contacts a person. The people run does the rest.
   assert.equal(rows(db, "SELECT count(*) AS n FROM email_contacts WHERE person_id IS NOT NULL")[0].n, 800);
+  // The second run has linked everyone. It still has more to do: the People list's
+  // index is being built, a hundred people a run.
   const [third, fourth] = [await run("people"), await run("people")];
-  assert.deepEqual([third.counts.linked, third.more, fourth.counts.linked, fourth.more], [300, true, 201, false]);
+  assert.deepEqual([third.counts.linked, third.more, fourth.counts.linked, fourth.more], [300, true, 201, true]);
   // All 1,300, and the one deleted in Resend, who is still a person.
   assert.equal(rows(db, "SELECT count(*) AS n FROM email_contacts WHERE person_id IS NOT NULL")[0].n, 1301);
   assert.deepEqual(JSON.parse(rows(db, "SELECT cursor FROM sync_state WHERE source = 'resend_pull'")[0].cursor), {});

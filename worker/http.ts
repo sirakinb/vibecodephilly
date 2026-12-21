@@ -27,6 +27,9 @@ export type Env = {
   PARTIFUL_WEB_API_KEY?: string;
   EVENTBRITE_TOKEN?: string;
   RESEND_API_KEY?: string;
+  // Web pages allowed to call the MCP server from a browser, comma separated
+  // (worker/mcp.ts). Empty by default: tools that are not browsers need nothing here.
+  MCP_ALLOWED_ORIGINS?: string;
 };
 
 // What Cloudflare hands a request or a scheduled run for work that may finish after it.

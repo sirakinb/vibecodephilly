@@ -164,7 +164,7 @@ test("the migrations add to the database and take nothing away", () => {
   assert.deepEqual(before.filter((c) => !after.includes(c)), []);
   // Everything added to a table that already existed can be empty.
   const added = rows(openDb(), "SELECT m.name AS tbl, p.name AS col, p.\"notnull\" AS required FROM sqlite_master m JOIN pragma_table_info(m.name) p WHERE m.type = 'table'").filter((c) => !before.includes(`${c.tbl}.${c.col}`) && before.some((b) => b.startsWith(`${c.tbl}.`)));
-  assert.deepEqual(added.map((c) => `${c.tbl}.${c.col}`).sort(), ["check_ins.person_id", "email_contacts.person_id", "email_contacts.resend_deleted_at", "registrations.person_id", "submissions.person_id"]);
+  assert.deepEqual(added.map((c) => `${c.tbl}.${c.col}`).sort(), ["check_ins.person_id", "email_contacts.person_id", "email_contacts.resend_deleted_at", "events.check_in", "registrations.person_id", "submissions.person_id"]);
   assert.deepEqual(added.filter((c) => c.required), []);
 });
 

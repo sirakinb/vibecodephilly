@@ -8,6 +8,9 @@
 //   /door/...           guest check-in at the door (worker/door.ts)
 //   /admin/...          the admin portal (worker/admin.ts)
 //   /sync/...           sync health, history and run-now (worker/sync.ts)
+//   /mcp                the MCP server for teammates' AI tools (worker/mcp.ts). It has
+//                       its own sign-in, one token per teammate, and does not accept
+//                       the shared secret.
 //
 // It also runs on a schedule (the cron in wrangler.jsonc): once a minute `scheduled`
 // hands over to worker/sync.ts, which keeps events, guests, people and the email list
@@ -17,6 +20,7 @@ import { admin } from "./admin";
 import { door } from "./door";
 import { hex, later, reply, sameSecret, sha256, type Background, type Env } from "./http";
 import { linkPeople } from "./identity";
+import { mcp } from "./mcp";
 import { sync, tick } from "./sync";
 
 export type { Env } from "./http";
@@ -71,6 +75,14 @@ const worker = {
   async fetch(request: Request, env: Env, background?: Background): Promise<Response> {
     const { pathname } = new URL(request.url);
     const [area, ...parts] = pathname.slice(1).split("/");
+    if (pathname === "/mcp") {
+      try {
+        return await mcp(request, env, background);
+      } catch (err) {
+        console.error("[mcp] error:", err instanceof Error ? err.message.slice(0, 200) : "unknown");
+        return reply(500, { jsonrpc: "2.0", id: null, error: { code: -32603, message: "Internal error" } });
+      }
+    }
     const known = pathname === "/submissions" || pathname === "/health" || ((area === "door" || area === "admin" || area === "sync") && parts.length > 0 && parts.every(Boolean));
     if (!known) return reply(404, { ok: false, error: "not found" });
 
