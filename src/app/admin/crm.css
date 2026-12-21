@@ -277,7 +277,7 @@
   .crm-panel {position:static}
   .crm-alert a {margin-block:-12px; padding-block:12px}
   .crm .pill.crm-action {height:44px}
-  .crm-back {min-height:44px; margin:-8px 0 2px; font-size:14.5px}
+  .crm-back {min-width:44px; min-height:44px; margin:-8px 0 2px; font-size:14.5px}
   .crm-empty .pill {height:44px}
 
   /* Fields and buttons */
@@ -285,7 +285,7 @@
   .crm textarea {height:auto; min-height:104px}
   .door-page.crm select {padding-right:2.3em; background-position:right .85em center; background-size:12px}
   .crm-button, .crm-run .crm-button {height:44px; padding:0 18px; font-size:14.5px}
-  .crm-link, .crm-careful summary {display:inline-flex; align-items:center; min-height:44px; font-size:14.5px}
+  .crm-link, .crm-careful summary {display:inline-flex; align-items:center; min-width:44px; min-height:44px; font-size:14.5px}
   .crm-props dd .crm-link {display:flex; margin-top:0}
   .crm-props dd .crm-careful {margin-top:0}
   .crm-check {gap:10px; min-height:44px; font-size:15px}
