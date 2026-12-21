@@ -118,7 +118,12 @@ The count above a list stops at 1,000, and the totals on the stats tool are work
 
 ## The MCP server
 
-Teammates' AI tools (Claude Code, Codex, T3 Code) can read and manage the same data through an MCP server at `/mcp` on the Worker, each with their own token. [docs/mcp.md](docs/mcp.md) has what it does, how to make and revoke a token, and how to connect.
+Teammates' AI tools can read and manage the same data through an MCP server at `/mcp` on the Worker, each with their own token. There are two ways in:
+
+- **Web sign-in**, for Claude on the web and desktop, ChatGPT and other apps that connect through a browser. The teammate pastes the server's address into the app, signs in on a Vibe Code Philly page with their own token, and chooses what the app may do. The same Worker is the sign-in server (`worker/oauth.ts`, tables in `migrations/0010_oauth.sql`).
+- **A pasted token**, for Claude Code, Codex and T3 Code.
+
+Either way the audit trail names the person, and switching off their token ends everything they connected. [docs/mcp.md](docs/mcp.md) has what the server does, how to make and revoke a token, the steps for each app, how to see and disconnect connected apps, and how the sign-in is built.
 
 ## People, events and the email list: the scheduled sync
 

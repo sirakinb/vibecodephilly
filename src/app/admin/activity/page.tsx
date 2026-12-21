@@ -35,6 +35,10 @@ function what(entry: AuditEntry): string {
       return `Checked in ${text(detail.name) || "a guest"}${detail.walkIn ? " as a walk-in" : ""}`;
     case "check_in.undo":
       return `Undid the check-in of ${text(detail.name) || "a guest"}`;
+    case "app.connect":
+      return `Connected ${text(detail.app) || "an app"}${detail.access === "manage" ? " to look things up and make changes" : " to look things up"}`;
+    case "app.disconnect":
+      return `Disconnected ${text(detail.app) || "an app"}${detail.by === "app" ? " (the app signed out)" : detail.teammate ? `, connected by ${text(detail.teammate)}` : ""}`;
     case "sync.run":
       return `Ran the ${text(detail.source).replace(/_/g, " ")} sync${detail.ok ? "" : ", which failed"}`;
     default:

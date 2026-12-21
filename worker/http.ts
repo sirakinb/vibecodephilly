@@ -104,6 +104,21 @@ export async function countAttempt(db: Database, bucket: string, windowMs: numbe
     .run();
 }
 
+// Counts one call against a bucket and returns how many it has had in this window.
+export async function hit(db: Database, bucket: string, windowMs: number): Promise<number> {
+  const row = await db
+    .prepare(
+      `INSERT INTO rate_limits (bucket, window_start, count) VALUES (?, ?, 1)
+       ON CONFLICT (bucket) DO UPDATE SET
+         count = CASE WHEN rate_limits.window_start = excluded.window_start THEN rate_limits.count + 1 ELSE 1 END,
+         window_start = excluded.window_start
+       RETURNING count`,
+    )
+    .bind(bucket, windowStart(windowMs))
+    .first<{ count: number }>();
+  return row?.count ?? 1;
+}
+
 // Who is asking, as the website reported it, reduced to a hash so no address is stored.
 // Null when the website could not tell: callers then skip per-network counting rather
 // than put every visitor in one shared bucket, where a few misses would hold back

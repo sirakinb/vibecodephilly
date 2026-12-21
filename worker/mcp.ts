@@ -1,5 +1,5 @@
-// The Vibe Code Philly MCP server, at /mcp: how a teammate's AI tool (Claude Code,
-// Codex, T3 Code) reads and manages the same data the master portal does.
+// The Vibe Code Philly MCP server, at /mcp: how a teammate's AI tool (Claude, ChatGPT,
+// Claude Code, Codex, T3 Code) reads and manages the same data the master portal does.
 //
 // Transport: MCP's Streamable HTTP, written by hand. Each request is one JSON-RPC
 // message in a POST and each answer is one JSON object; nothing is streamed and nothing
@@ -16,9 +16,15 @@
 // `Authorization: Bearer <token>`. A `read` token can look things up. A `manage` token
 // can also make changes, and every change is written to `audit_log` under the token's
 // label. A revoked token stops working on its next request.
-import { checkTokenSecret, parseAgentToken, type Access } from "../src/lib/door/agent-token";
+//
+// An app that signs in through a browser (Claude on the web, ChatGPT) sends an access
+// token from worker/oauth.ts instead. It stands for the teammate who allowed the app:
+// the same label, never more than their token's access, and it stops with their token.
+import type { Access } from "../src/lib/door/agent-token";
+import { BAD_TOKENS, checkAgentToken } from "./agent-auth";
 import { addNote, addWalkIn, audit, changeTag, checkInGuest, createEvent, deletePerson, eventGuests, getEventDetail, getPerson, listEventsDetailed, listPeople, listSubmissions, mergeTwo, personByEmail, renamePerson, setCheckIn, stats, undoCheckIn, unsubscribePerson, EMAIL_STATUSES, PEOPLE_SORTS, type Actor, type Done, type EventDetail, type PersonSummary } from "./crm";
-import { attempts, callerKey, clock, countAttempt, later, type Background, type Database, type Env } from "./http";
+import { callerKey, clock, hit, later, type Background, type Database, type Env } from "./http";
+import { challenge, checkAccessToken, endConnection, isAccessToken, listConnections, PATHS } from "./oauth";
 import { SOURCES, healthReport, recentRuns, runSource } from "./sync";
 import type { SourceName } from "./sync-shared";
 
@@ -33,8 +39,6 @@ const INSTRUCTIONS =
   "Times are UTC in ISO 8601; events happen in Philadelphia (America/New_York). Lists come a page at a time: pass next_cursor or next_offset back to read on. " +
   "These are real people's details. Share them only with the teammate you are working for, and make a change only when they ask for it.";
 
-// Wrong tokens allowed per network and per token id before both must wait.
-const BAD_TOKENS = { max: 10, windowMs: 10 * 60_000 };
 // Tool calls allowed per token per minute.
 const CALLS = { max: 120, windowMs: 60_000 };
 const MAX_BODY = 64_000;
@@ -42,8 +46,8 @@ const MAX_BODY = 64_000;
 // loses rows from its end and says so.
 export const MAX_RESULT = 24_000;
 
-type Token = { id: string; label: string; access: Access };
-type TokenRow = { id: string; label: string; access: string; token_salt: string; token_hash: string; last_used_at: string | null; revoked_at: string | null };
+// `grantId` is set when the caller is an app a teammate allowed through the web sign-in.
+type Token = { id: string; label: string; access: Access; grantId?: string };
 type Json = Record<string, unknown>;
 
 const http = (status: number, body: object | null, headers: Record<string, string> = {}) =>
@@ -54,52 +58,45 @@ const rpcError = (status: number, id: unknown, code: number, message: string, da
 
 // Sign-in --------------------------------------------------------------------------
 
-// A fixed stand-in, so an unknown token id costs the same work as a real one.
-const NOBODY = { salt: "00".repeat(16), hash: "00".repeat(32) };
+// Written at most every ten minutes, so reading does not cost a write each time.
+const STAMP_EVERY = 10 * 60_000;
+const due = (last: string | null, now: number) => !last || now - Date.parse(last) > STAMP_EVERY;
 
 async function signIn(request: Request, env: Env, background?: Background): Promise<Token | Response> {
-  const given = /^Bearer (.+)$/.exec(request.headers.get("Authorization") ?? "")?.[1] ?? "";
-  const parsed = parseAgentToken(given);
-  const network = await callerKey(request.headers.get("CF-Connecting-IP"));
-  const byNetwork = network ? `mcp-bad:${network}` : null;
-  // Counted per token id as well, but only for something shaped like a token.
-  const byToken = parsed ? `mcp-bad-id:${parsed.id}` : null;
-
-  const [fromNetwork, atToken, row] = await Promise.all([
-    byNetwork ? attempts(env.DB, byNetwork, BAD_TOKENS.windowMs) : 0,
-    byToken ? attempts(env.DB, byToken, BAD_TOKENS.windowMs) : 0,
-    parsed ? env.DB.prepare("SELECT id, label, access, token_salt, token_hash, last_used_at, revoked_at FROM agent_tokens WHERE id = ?").bind(parsed.id).first<TokenRow>() : null,
-  ]);
-  if (fromNetwork >= BAD_TOKENS.max || atToken >= BAD_TOKENS.max) return http(429, { error: "too many attempts" }, { "Retry-After": String(Math.ceil(BAD_TOKENS.windowMs / 1000)) });
-
-  const matches = await checkTokenSecret(parsed?.secret ?? "", row ? { salt: row.token_salt, hash: row.token_hash } : NOBODY);
-  if (!row || !matches || row.revoked_at || (row.access !== "read" && row.access !== "manage")) {
-    await Promise.all([byNetwork ? countAttempt(env.DB, byNetwork, BAD_TOKENS.windowMs) : null, byToken ? countAttempt(env.DB, byToken, BAD_TOKENS.windowMs) : null]);
-    // One answer for a missing, malformed, wrong or revoked token.
-    return http(401, { error: "unauthorized" }, { "WWW-Authenticate": 'Bearer realm="vibe-code-philly"' });
-  }
-  // Written at most every ten minutes, so reading does not cost a write each time.
+  const origin = new URL(request.url).origin;
+  const header = request.headers.get("Authorization");
+  // One answer for a missing, malformed, wrong or revoked token. It also says where an
+  // app that signs in through a browser can start (worker/oauth.ts).
+  const unauthorized = (error?: string) => http(401, { error: "unauthorized" }, { "WWW-Authenticate": challenge(origin, error) });
+  // Nothing was offered, so nothing was guessed: an app's first, unsigned request is how
+  // it finds the sign-in, and is not counted against anyone.
+  if (header === null) return unauthorized();
+  const given = /^Bearer (.+)$/.exec(header)?.[1] ?? "";
   const now = clock.now();
-  if (!row.last_used_at || now - Date.parse(row.last_used_at) > 10 * 60_000) {
-    await later(background, "mcp: last used", () => env.DB.prepare("UPDATE agent_tokens SET last_used_at = ? WHERE id = ?").bind(new Date(now).toISOString(), row.id).run());
-  }
-  return { id: row.id, label: row.label, access: row.access };
-}
 
-// Counts one call against a bucket and returns how many it has had in this window.
-async function hit(db: Database, bucket: string, windowMs: number): Promise<number> {
-  const start = Math.floor(clock.now() / windowMs) * windowMs;
-  const row = await db
-    .prepare(
-      `INSERT INTO rate_limits (bucket, window_start, count) VALUES (?, ?, 1)
-       ON CONFLICT (bucket) DO UPDATE SET
-         count = CASE WHEN rate_limits.window_start = excluded.window_start THEN rate_limits.count + 1 ELSE 1 END,
-         window_start = excluded.window_start
-       RETURNING count`,
-    )
-    .bind(bucket, start)
-    .first<{ count: number }>();
-  return row?.count ?? 1;
+  // An access token from the web sign-in. It is 256 random bits and lasts an hour, so
+  // an out-of-date one is routine, not a guess: the app refreshes it and comes back.
+  if (isAccessToken(given)) {
+    const connection = await checkAccessToken(env.DB, given, `${origin}${PATHS.resource}`);
+    if (!connection) return unauthorized("invalid_token");
+    if (due(connection.grantLastUsedAt, now) || due(connection.tokenLastUsedAt, now)) {
+      await later(background, "mcp: last used", () =>
+        env.DB.batch([
+          env.DB.prepare("UPDATE oauth_grants SET last_used_at = ? WHERE id = ?").bind(new Date(now).toISOString(), connection.grantId),
+          env.DB.prepare("UPDATE agent_tokens SET last_used_at = ? WHERE id = ?").bind(new Date(now).toISOString(), connection.tokenId),
+        ]),
+      );
+    }
+    return { id: connection.tokenId, label: connection.label, access: connection.access, grantId: connection.grantId };
+  }
+
+  const checked = await checkAgentToken(env.DB, given, await callerKey(request.headers.get("CF-Connecting-IP")));
+  if (!checked.ok) return checked.limited ? http(429, { error: "too many attempts" }, { "Retry-After": String(Math.ceil(BAD_TOKENS.windowMs / 1000)) }) : unauthorized();
+  const { token } = checked;
+  if (due(token.lastUsedAt, now)) {
+    await later(background, "mcp: last used", () => env.DB.prepare("UPDATE agent_tokens SET last_used_at = ? WHERE id = ?").bind(new Date(now).toISOString(), token.id).run());
+  }
+  return { id: token.id, label: token.label, access: token.access };
 }
 
 // Tools ----------------------------------------------------------------------------
@@ -527,6 +524,51 @@ const TOOLS: Tool[] = [
       return good({ source: run.source, ok: run.ok, counts: run.counts, error: run.error, more_work_waiting: run.more, started_at: run.startedAt, finished_at: run.finishedAt });
     },
   },
+  {
+    name: "list_connected_apps",
+    title: "List connected apps",
+    description:
+      "The apps teammates have connected through the web sign-in (Claude, ChatGPT and others): which app, where it sends people back to, whose agent token it was allowed with, what it may do, and when it was last used. " +
+      "Each connection has a connection_id, which disconnect_app takes. Tools that send a pasted agent token directly are not listed here: those are the agent tokens themselves.",
+    access: "manage",
+    annotations: READ,
+    inputSchema: schema({
+      token_id: { type: "string", description: "Only the connections made with this agent token: its id, the part of the token between the underscores." },
+      include_ended: { type: "boolean", description: "True to list connections that are over as well, with why each one ended. Default false." },
+    }),
+    async run(args, { db }) {
+      const apps = await listConnections(db, { tokenId: str(args.token_id, 40), includeEnded: args.include_ended === true });
+      const connections = apps.map((c) => ({
+        connection_id: c.grantId,
+        app: c.app,
+        sends_back_to: c.returnsTo,
+        details_published_at: c.namedBy,
+        teammate: c.teammate,
+        token_id: c.tokenId,
+        access: c.access,
+        connected_at: c.connectedAt,
+        last_used_at: c.lastUsedAt,
+        ends_if_unused_by: c.endsAt,
+        status: c.status,
+        ended_because: c.ended,
+      }));
+      return good({ connections, note: "An app's name is what the app called itself. Where it sends people back to is the part this server checked." }, "connections");
+    },
+  },
+  {
+    name: "disconnect_app",
+    title: "Disconnect an app",
+    description:
+      "End one app's connection at once: its access stops on its next request and it cannot renew it. The teammate's agent token and their other connections are untouched, and they can connect the app again by signing in. Harmless if it was already over. To end every connection a teammate has at once, switch off their agent token instead.",
+    access: "manage",
+    annotations: { ...CHANGE, destructiveHint: true },
+    inputSchema: schema({ connection_id: { type: "string", format: "uuid", description: "From list_connected_apps." } }, ["connection_id"]),
+    async run(args, { db, actor }) {
+      const done = await endConnection(db, actor, args.connection_id);
+      if (!done.found) return bad("No connection has that id. Use list_connected_apps to find it.");
+      return good({ disconnected: true, already_disconnected: !done.ended, app: done.app, teammate: done.teammate });
+    },
+  },
 ];
 
 const describeTool = (tool: Tool) => ({ name: tool.name, title: tool.title, description: tool.description, inputSchema: tool.inputSchema, annotations: { title: tool.title, ...tool.annotations } });
@@ -555,7 +597,9 @@ async function callTool(params: Json, context: Context): Promise<{ error: { code
   if (!args || typeof args !== "object" || Array.isArray(args)) return { error: { code: -32602, message: "Tool arguments must be an object." } };
 
   const text = (payload: Json, isError: boolean) => ({ result: { content: [{ type: "text", text: JSON.stringify(payload) }], structuredContent: payload, isError } });
-  if (tool.access === "manage" && context.token.access !== "manage") return text({ error: "This token can read but not make changes. Ask for a manage token to use this tool." }, true);
+  if (tool.access === "manage" && context.token.access !== "manage") {
+    return text({ error: context.token.grantId ? "This connection can read but not make changes. To allow changes, disconnect it and connect again with a manage token, choosing to let it make changes." : "This token can read but not make changes. Ask for a manage token to use this tool." }, true);
+  }
   if ((await hit(context.db, `mcp-calls:${context.token.id}`, CALLS.windowMs)) > CALLS.max) return text({ error: "Too many calls in the last minute. Wait a minute, then carry on." }, true);
 
   let outcome: Outcome;
@@ -644,7 +688,7 @@ export async function mcp(request: Request, env: Env, background?: Background): 
   const origin = request.headers.get("Origin");
   const allowed = (env.MCP_ALLOWED_ORIGINS ?? "").split(",").map((o) => o.trim()).filter(Boolean);
   if (origin !== null && !allowed.includes(origin)) return http(403, { jsonrpc: "2.0", id: null, error: { code: -32600, message: "Origin not allowed" } });
-  const cors: Record<string, string> = origin ? { "Access-Control-Allow-Origin": origin, Vary: "Origin" } : {};
+  const cors: Record<string, string> = origin ? { "Access-Control-Allow-Origin": origin, "Access-Control-Expose-Headers": "WWW-Authenticate", Vary: "Origin" } : {};
   const withCors = (response: Response) => {
     for (const [name, value] of Object.entries(cors)) response.headers.set(name, value);
     return response;

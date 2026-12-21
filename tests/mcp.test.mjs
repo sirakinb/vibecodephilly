@@ -97,7 +97,8 @@ test("without a good token nothing is answered, whatever is asked", async () => 
   for (const [n, token] of wrong.entries()) {
     const refused = await send(db, { token, body, ip: `198.51.100.${n}` });
     assert.deepEqual([refused[0], refused[1]], [401, { error: "unauthorized" }], String(token).slice(0, 12));
-    assert.equal(refused.response.headers.get("WWW-Authenticate"), 'Bearer realm="vibe-code-philly"');
+    // The answer also says where an app that signs in through a browser can start.
+    assert.equal(refused.response.headers.get("WWW-Authenticate"), 'Bearer realm="vibe-code-philly", resource_metadata="https://worker.test.invalid/.well-known/oauth-protected-resource/mcp", scope="read manage"');
   }
   assert.equal((await send(db, { token: `Bearer ${manage.token}`, body }))[0], 401);
   assert.equal((await send(db, { token: manage.token, body }))[0], 200);
@@ -162,7 +163,7 @@ test("the earlier protocol: initialize agrees a version, then ping, tools/list a
   assert.deepEqual((await legacy(db, manage.token, "ping"))[1], { jsonrpc: "2.0", id: nextId, result: {} });
 
   const [, listed] = await legacy(db, manage.token, "tools/list");
-  assert.equal(listed.result.tools.length, 20);
+  assert.equal(listed.result.tools.length, 22);
   assert.equal("resultType" in listed.result, false);
   const [, called] = await legacy(db, manage.token, "tools/call", { name: "get_stats", arguments: {} }, null);
   assert.deepEqual([called.result.isError, called.result.structuredContent.people, JSON.parse(called.result.content[0].text).people], [false, 7, 7]);
@@ -188,7 +189,7 @@ test("the current protocol: no handshake, every request carries its version, and
   );
 
   const [, listed] = await modern(db, manage.token, "tools/list");
-  assert.deepEqual([listed.result.resultType, listed.result.tools.length, listed.result.ttlMs, listed.result.cacheScope], ["complete", 20, 300_000, "private"]);
+  assert.deepEqual([listed.result.resultType, listed.result.tools.length, listed.result.ttlMs, listed.result.cacheScope], ["complete", 22, 300_000, "private"]);
   const [, called] = await modern(db, manage.token, "tools/call", { name: "get_stats", arguments: {} });
   assert.deepEqual([called.result.resultType, called.result.isError, called.result.structuredContent.people], ["complete", false, 7]);
   // A tool name that is not plain ASCII is carried in base64, and still has to match.
@@ -260,7 +261,7 @@ test("tools are described well enough for a model to use: names, descriptions an
   const tools = (await modern(db, manage.token, "tools/list"))[1].result.tools;
   assert.deepEqual(
     tools.map((t) => t.name),
-    ["search_people", "get_person", "list_events", "get_event", "list_submissions", "sync_health", "get_stats", "check_in_guest", "undo_check_in", "add_walk_in", "create_event", "set_event_check_in", "update_person_name", "add_person_note", "add_person_tag", "remove_person_tag", "unsubscribe_person", "merge_people", "delete_person", "run_sync"],
+    ["search_people", "get_person", "list_events", "get_event", "list_submissions", "sync_health", "get_stats", "check_in_guest", "undo_check_in", "add_walk_in", "create_event", "set_event_check_in", "update_person_name", "add_person_note", "add_person_tag", "remove_person_tag", "unsubscribe_person", "merge_people", "delete_person", "run_sync", "list_connected_apps", "disconnect_app"],
   );
   assert.equal(new Set(tools.map((t) => t.name)).size, tools.length);
   for (const t of tools) {
@@ -275,8 +276,10 @@ test("tools are described well enough for a model to use: names, descriptions an
   const readable = (await modern(db, read.token, "tools/list"))[1].result.tools;
   assert.deepEqual(readable.map((t) => t.name), tools.slice(0, 7).map((t) => t.name));
   assert.equal(readable.every((t) => t.annotations.readOnlyHint === true), true);
-  assert.equal(tools.slice(7).every((t) => t.annotations.readOnlyHint === false), true);
-  assert.deepEqual(tools.filter((t) => t.annotations.destructiveHint).map((t) => t.name), ["undo_check_in", "unsubscribe_person", "merge_people", "delete_person"]);
+  // The rest change something, but for the list of connected apps: it only reads, and
+  // is kept to manage tokens because it shows every teammate's connections.
+  assert.deepEqual(tools.slice(7).filter((t) => t.annotations.readOnlyHint).map((t) => t.name), ["list_connected_apps"]);
+  assert.deepEqual(tools.filter((t) => t.annotations.destructiveHint).map((t) => t.name), ["undo_check_in", "unsubscribe_person", "merge_people", "delete_person", "disconnect_app"]);
   // The same list either way it is asked for.
   assert.deepEqual((await legacy(db, manage.token, "tools/list"))[1].result.tools, tools);
 });
