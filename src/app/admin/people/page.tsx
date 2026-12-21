@@ -62,9 +62,9 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
                   RSVPs
                 </th>
                 <th scope="col" className="num">
-                  Attended
+                  Checked in
                 </th>
-                <th scope="col">Forms</th>
+                <th scope="col">Website forms</th>
                 <th scope="col">Last seen</th>
               </tr>
             </thead>

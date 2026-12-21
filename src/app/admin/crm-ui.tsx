@@ -106,9 +106,9 @@ export function PeopleFilters({ values, options }: { values: FilterValues; optio
           <label>
             <span className="desk-hide">How they are connected to the event</span>
             <select value={values.eventMode} onChange={(e) => go({ eventMode: e.target.value })}>
-              <option value="any">RSVPed or attended</option>
+              <option value="any">RSVPed or checked in</option>
               <option value="rsvped">RSVPed</option>
-              <option value="attended">Attended</option>
+              <option value="attended">Checked in</option>
             </select>
           </label>
         )}
@@ -138,7 +138,7 @@ export function PeopleFilters({ values, options }: { values: FilterValues; optio
         )}
         <label className="crm-check">
           <input type="checkbox" checked={values.attended} onChange={(e) => go({ attended: e.target.checked })} />
-          Attended
+          Checked in
         </label>
         <label className="crm-check">
           <input type="checkbox" checked={values.returning} onChange={(e) => go({ returning: e.target.checked })} />

@@ -28,11 +28,11 @@ export const SOURCE_NAMES: Record<string, string> = { partiful: "Partiful", even
 const sections = [
   { key: "people", href: "/admin/people", label: "People" },
   { key: "events", href: "/admin", label: "Events" },
-  { key: "sync", href: "/admin/sync", label: "Sync health" },
   { key: "activity", href: "/admin/activity", label: "Activity" },
 ] as const;
 
-export type Section = (typeof sections)[number]["key"];
+// "sync" is the Settings link at the foot of the rail, which opens Sync health.
+export type Section = (typeof sections)[number]["key"] | "sync";
 
 function alertLine(alert: SyncAlert): string {
   const name = SOURCE_NAMES[alert.source] ?? alert.source;
@@ -60,19 +60,26 @@ export async function CrmShell({ session, active, children }: { session: Session
           {sections.map((section) => (
             <Link key={section.key} href={section.href} prefetch={false} aria-current={active === section.key ? "page" : undefined}>
               {section.label}
-              {section.key === "sync" && alerts.length > 0 && <i className="crm-dot" aria-label="needs attention"></i>}
             </Link>
           ))}
         </div>
-        <form action={logout} className="crm-who">
-          <span>
-            <b>{session.label}</b>
-            <small>Full access</small>
-          </span>
-          <button type="submit" className="crm-out">
-            Log out
-          </button>
-        </form>
+        <div className="crm-foot">
+          <div className="crm-nav" role="navigation" aria-label="Settings">
+            <Link href="/admin/sync" prefetch={false} aria-current={active === "sync" ? "page" : undefined}>
+              Settings
+              {alerts.length > 0 && <i className="crm-dot" aria-label="needs attention"></i>}
+            </Link>
+          </div>
+          <form action={logout} className="crm-who">
+            <span>
+              <b>{session.label}</b>
+              <small>Full access</small>
+            </span>
+            <button type="submit" className="crm-out">
+              Log out
+            </button>
+          </form>
+        </div>
       </aside>
       <div className="crm-main">
         {first && active !== "sync" && (

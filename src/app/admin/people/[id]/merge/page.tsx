@@ -23,7 +23,7 @@ function Card({ person, note }: { person: PersonSummary & { createdAt?: string }
         <div>
           <dt>Events</dt>
           <dd>
-            {person.eventsAttended} attended, {person.eventsRsvped} RSVPed
+            {person.eventsAttended} checked in, {person.eventsRsvped} RSVPed
           </dd>
         </div>
         <div>
@@ -104,7 +104,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
                     <b>{candidate.name || "No name"}</b>
                     <span>{candidate.emails.join(", ") || "No email"}</span>
                     <span>
-                      {candidate.eventsAttended} attended, {candidate.eventsRsvped} RSVPed
+                      {candidate.eventsAttended} checked in, {candidate.eventsRsvped} RSVPed
                     </span>
                   </Link>
                 </li>

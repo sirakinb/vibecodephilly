@@ -216,7 +216,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
               <div>
                 <dt>Events</dt>
                 <dd>
-                  {person.eventsAttended} attended, {person.eventsGoing} said going, {person.eventsRsvped} RSVPed
+                  {person.eventsAttended} checked in, {person.eventsGoing} said going, {person.eventsRsvped} RSVPed
                   {person.eventsJoined >= 2 && <small>Returning guest</small>}
                 </dd>
               </div>
