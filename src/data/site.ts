@@ -19,6 +19,36 @@ export const nextEvent = {
   calendar: "/holiday-soiree.ics",
 };
 
+// Events with a set date and time, for the calendar on the Events page. To add one, add
+// a line here. Times are Philadelphia time and carry the offset: -05:00 from November
+// to March, -04:00 for the rest of the year. Leave out venue or rsvp until they are known.
+export type Scheduled = {
+  id: string;
+  title: string;
+  start: string;
+  end: string;
+  venue?: string;
+  address?: string;
+  rsvp?: string;
+};
+export const scheduled: Scheduled[] = [
+  {
+    id: "ai-holiday-soiree-2026-12-21",
+    title: nextEvent.title,
+    start: nextEvent.start,
+    end: "2026-12-21T20:30:00-05:00",
+    venue: nextEvent.venue,
+    address: nextEvent.address,
+    rsvp: links.rsvp,
+  },
+  {
+    id: "brunch-and-building-2027-01-09",
+    title: "Brunch & Building",
+    start: "2027-01-09T11:00:00-05:00",
+    end: "2027-01-09T14:00:00-05:00",
+  },
+];
+
 type EventInfo = { title: string; date: string; venue: string; post: string };
 export type Gallery = EventInfo & { id: number; frames: number[]; clips?: boolean };
 export type Flyer = EventInfo & { id: string; poster: string; summary: string };

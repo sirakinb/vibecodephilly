@@ -1,14 +1,22 @@
 import type { Metadata } from "next";
 import { SignupForm } from "@/components/form";
-import { links, nextEvent } from "@/data/site";
+import { events, links, nextEvent, scheduled } from "@/data/site";
 import { Archive } from "@/components/archive";
+import { Calendar } from "@/components/calendar";
+import { dayOf, entries, monthRange, openingMonth } from "@/lib/calendar";
 import { PanelButton } from "@/components/panels";
 export const metadata: Metadata = {
   title: "Events",
   description: "Find upcoming Philadelphia AI events, explore past meetups, or apply to speak.",
   alternates: { canonical: "/events" },
 };
+// The calendar knows what day it is, so the page is made fresh every hour.
+export const revalidate = 3600;
+
 export default function Page() {
+  const now = new Date();
+  const today = dayOf(now);
+  const listed = entries(scheduled, events, now);
   return (
     <>
       <section data-page="events" className="subhero container event-hero">
@@ -73,6 +81,7 @@ export default function Page() {
           </span>
         </PanelButton>
       </section>
+      <Calendar entries={listed} today={today} opening={openingMonth(listed, today)} range={monthRange(listed, today)} />
       <Archive />
       <section className="signup" id="speak" data-form="speak">
         <div className="container">

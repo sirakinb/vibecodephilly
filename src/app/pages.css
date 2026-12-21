@@ -69,6 +69,58 @@ nav [aria-current]::after {transform:rotate(-3deg)}
   text-transform:uppercase; transform:rotate(6deg); box-shadow:3px 4px 0; transition:transform .2s;
 }
 .ornament:hover .flyer-flag {transform:rotate(-3deg)}
+/* Calendar */
+.calendar {padding-block:clamp(56px,5.4vw,100px); border-top:1.5px solid var(--black)}
+.calendar h2 {font-size:clamp(50px,5.1vw,84px)}
+.calendar .section-heading {margin-inline:0}
+.month-nav {display:flex; align-items:center; gap:clamp(10px,1vw,16px); font-size:clamp(16px,1.25vw,21px)}
+.month-nav .label {min-width:11.5em; justify-content:center; font-size:clamp(13px,1vw,16px)}
+.month-nav button:disabled {opacity:.25; pointer-events:none}
+.calendar-body {display:grid; grid-template-columns:minmax(0,46%) minmax(0,1fr); gap:clamp(30px,4.6vw,84px); align-items:start}
+.month {
+  width:100%; table-layout:fixed; border-collapse:separate; border-spacing:0; border:var(--rule);
+  border-radius:18px; box-shadow:7px 7px 0 var(--black); padding:clamp(14px,1.7vw,30px);
+}
+.month th {
+  font:650 clamp(10px,.8vw,13px)/1 var(--mono); letter-spacing:.085em; text-transform:uppercase;
+  color:#5d6068; padding-bottom:1.1em;
+}
+.month td {padding:3px; text-align:center; font-size:clamp(15px,1.2vw,20px); font-weight:600; letter-spacing:-.02em}
+.month td > * {
+  display:grid; place-items:center; position:relative; aspect-ratio:1; width:min(100%,3.1em);
+  margin:auto; border-radius:50%; border:2px solid transparent;
+}
+.month td a {background:var(--pink); border-color:var(--black); font-weight:800; transition:transform .16s}
+.month td a[data-past] {background:none}
+.month td[aria-current] > *::after {
+  content:""; position:absolute; bottom:9%; width:.38em; height:.38em; border-radius:50%; background:var(--pink);
+}
+.month td[aria-current] > a:not([data-past])::after {background:var(--black)}
+.agenda {list-style:none; margin:0; padding:0; --tile:clamp(30px,2.5vw,42px)}
+.agenda li {
+  display:grid; grid-template-columns:calc(2.4 * var(--tile)) minmax(0,1fr); align-items:start;
+  column-gap:clamp(10px,1.1vw,18px); scroll-margin-top:24px;
+  padding-block:clamp(22px,2.2vw,36px); border-top:1.5px solid var(--black);
+}
+.agenda li:first-child {border-top:0; padding-top:4px}
+.agenda li:last-child {padding-bottom:0}
+.agenda .date-tile {justify-self:start; width:auto; min-width:1.88em; padding-inline:.18em; font-size:var(--tile); margin-top:.08em}
+.agenda li[data-past] .date-tile {background:none; border:var(--rule); transform:rotate(-4deg)}
+.agenda .label {color:#b7174a; font-size:clamp(11px,.82vw,14px)}
+.agenda li[data-past] .label {color:#5d6068}
+.agenda h3 {
+  font-size:clamp(24px,2.1vw,36px); margin:.25em 0 .3em; line-height:1.17;
+  letter-spacing:-.04em; font-weight:730; text-wrap:balance;
+}
+.agenda p, .agenda-none {font-size:clamp(15px,1.17vw,20px); font-weight:510; letter-spacing:-.012em; line-height:1.5}
+.agenda p b {padding:0 .42em}
+.agenda-none {color:#5d6068; padding-top:.5em}
+.agenda-actions {display:flex; flex-wrap:wrap; align-items:center; gap:14px clamp(18px,2vw,34px); margin-top:clamp(16px,1.5vw,24px)}
+.agenda-actions .pill {font-size:clamp(15px,1.05vw,18px); height:3em}
+.agenda-actions .text-link {padding-block:8px}
+@media (hover:hover) {
+  .month td a:hover {transform:scale(1.1)}
+}
 .filters {display:flex; gap:10px}
 .filters button {
   font-size:15px; padding:.59em 1.28em; border:1px solid #79797c; line-height:1.25; font-weight:650;
@@ -240,6 +292,13 @@ textarea {resize:vertical; min-height:115px}
   .event-grid .caption {margin-top:14px}
   .event-grid .caption strong {font-size:24px}
   .history .section-heading {align-items:start; flex-direction:column; gap:24px}
+  .calendar {padding-block:46px}
+  .calendar h2 {font-size:clamp(38px,10.6vw,54px)}
+  .calendar .section-heading {align-items:start; flex-direction:column; gap:22px}
+  .month-nav {width:100%; justify-content:space-between; font-size:17px}
+  .calendar-body {grid-template-columns:minmax(0,1fr); gap:34px}
+  .month {padding:12px 8px 10px; box-shadow:5px 5px 0 var(--black)}
+  .month td {padding:2px}
   .inverse .section-heading {margin-inline:0}
   .inverse h2, .signup h2, .training h2 {font-size:clamp(38px,10.6vw,54px)}
   .inverse, .signup, .training {padding-block:46px}
