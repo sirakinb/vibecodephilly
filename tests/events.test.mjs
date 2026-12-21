@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { buildSql } from "../scripts/import-partiful.mjs";
 import { buildSql as buildEmailSql } from "../scripts/import-resend.mjs";
+import { toRegistrations as toEventbriteRegistrations } from "../src/lib/events/eventbrite.ts";
 import { toRegistrations } from "../src/lib/events/partiful.ts";
 import { openDb, rows } from "./helpers.mjs";
 
@@ -53,6 +54,37 @@ test("Partiful guests and their answers become registrations", () => {
   assert.deepEqual([lee.status, lee.email, lee.partySize, lee.answers, lee.note, lee.registeredAt], ["invited", null, 1, [], null, null]);
   // A status Partiful adds later is kept, and a blank name still gets a row.
   assert.deepEqual([unnamed.status, unnamed.name, unnamed.partySize], ["something_new", "Guest", 1]);
+});
+
+test("Eventbrite attendees become registrations, and sit beside Partiful's for the same event", () => {
+  const attendees = [
+    { id: "e1", created: "2026-12-15T12:00:00Z", quantity: 1, status: "Attending", cancelled: false, refunded: false, profile: { name: "Dana O'Brien", first_name: "Dana", last_name: "O'Brien", email: "Dana@Example.com" }, answers: [{ question_id: "9", question: "Company?", answer: "Acme" }, { question_id: "10", question: "Skipped?" }] },
+    { id: "e2", quantity: 2, status: "Attending", cancelled: true, profile: { first_name: "Lee", last_name: "Park", email: "lee@example.com" } },
+    { id: "e3", status: "Not Attending", profile: {} },
+  ];
+  const [dana, lee, blank] = toEventbriteRegistrations(attendees);
+  assert.deepEqual(dana, {
+    source: "eventbrite",
+    externalId: "e1",
+    externalUserId: null,
+    name: "Dana O'Brien",
+    email: "Dana@Example.com",
+    emailNormalized: "dana@example.com",
+    status: "going",
+    partySize: 1,
+    answers: [{ questionId: "9", question: "Company?", answer: "Acme" }],
+    note: null,
+    registeredAt: "2026-12-15T12:00:00Z",
+  });
+  assert.deepEqual([lee.name, lee.status, lee.partySize], ["Lee Park", "cancelled", 2]);
+  assert.deepEqual([blank.name, blank.status, blank.email], ["Guest", "declined", null]);
+
+  // Dana is on both platforms: two registrations, one person by email.
+  const db = withEvent();
+  db.exec(buildSql("soiree", toRegistrations(guests, responses), NOW));
+  db.exec(buildSql("soiree", toEventbriteRegistrations(attendees), NOW));
+  assert.deepEqual(rows(db, "SELECT source, count(*) AS n FROM registrations GROUP BY source ORDER BY source"), [{ source: "eventbrite", n: 3 }, { source: "partiful", n: 3 }]);
+  assert.equal(rows(db, "SELECT count(DISTINCT source) AS platforms FROM registrations WHERE email_normalized = 'dana@example.com'")[0].platforms, 2);
 });
 
 test("the import loads every guest, and running it again updates instead of duplicating", () => {

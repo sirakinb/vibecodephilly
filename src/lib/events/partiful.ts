@@ -18,8 +18,9 @@ export type PartifulResponse = {
   answers?: { questionId?: string; question?: string; answer?: string }[];
 };
 
+// The shape every platform's guests are turned into before they are stored.
 export type Registration = {
-  source: "partiful";
+  source: "partiful" | "eventbrite";
   externalId: string;
   externalUserId: string | null;
   name: string;
