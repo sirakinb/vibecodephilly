@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Community events system map</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,100..1000&family=Geist+Mono:wght@100..900&display=swap">
+<style>
+  :root{--accent:#fe296b;--ink:var(--foreground,#111318);--paper:var(--card,#ffffff);--soft:var(--muted-foreground,#5d6068);--line:var(--border,#111318)}
+  *{box-sizing:border-box}
+  body{margin:0;color:var(--ink);font-family:var(--font-sans,"DM Sans",Arial,sans-serif);font-size:15px;line-height:1.45}
+  /* Opened on its own in a wide browser window, the page gets the site paper background. */
+  @media (min-width:800px){html{background:#f8f7f1} body{padding:40px 24px 64px} .map{max-width:980px;margin:0 auto}}
+  .mono{font-family:var(--font-mono,"Geist Mono",monospace);font-size:11.5px;letter-spacing:.08em;text-transform:uppercase}
+  .top{display:flex;flex-wrap:wrap;gap:6px 16px;justify-content:space-between;align-items:baseline;margin:0 0 14px}
+  .top b{font-size:17px;letter-spacing:-.02em}
+  .top span{color:var(--soft)}
+  h2{margin:0 0 10px;font-size:inherit;font-weight:inherit}
+  .grid{display:grid;gap:12px}
+  .four{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .three{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .node{background:var(--paper);border:1.5px solid var(--line);border-radius:var(--radius,14px);padding:14px 14px 15px;min-width:0}
+  .node h3{margin:8px 0 4px;font-size:16px;line-height:1.2;letter-spacing:-.02em}
+  .node p{margin:0;color:var(--soft);font-size:13.5px}
+  .node p + p{margin-top:8px}
+  .node p b{color:var(--ink);font-weight:650}
+  .chip{display:inline-flex;align-items:center;gap:6px;padding:2px 9px 2px 8px;border:1.5px solid var(--line);border-radius:999px;line-height:1.5}
+  .chip i{flex:none}
+  .chip i{width:7px;height:7px;border-radius:50%;background:var(--accent)}
+  .chip.wip{border-style:dashed}
+  .chip.wip i{background:transparent;border:1.5px solid var(--ink)}
+  .chips{display:flex;flex-wrap:wrap;gap:6px}
+  .flow{display:grid;justify-items:center;gap:6px;padding:12px 0;text-align:center;color:var(--soft);font-size:13.5px}
+  .flow svg{width:22px;height:30px;color:var(--accent)}
+  .flow b{color:var(--ink);font-weight:650}
+  .db{background:var(--ink);color:var(--background,#f8f7f1);border-radius:var(--radius,14px);padding:18px 18px 20px}
+  .db h3{margin:6px 0 2px;font-size:22px;letter-spacing:-.03em}
+  .db p{margin:0;opacity:.72;font-size:13.5px}
+  .stats{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;margin-top:16px}
+  .stats div{border-top:1.5px solid var(--accent);padding-top:8px;min-width:0}
+  .stats b{display:block;font-size:17px;line-height:1.2;letter-spacing:-.02em}
+  .stats span{font-size:12.5px;opacity:.72}
+  @media (max-width:640px){
+    .four,.three{grid-template-columns:minmax(0,1fr)}
+    .stats{grid-template-columns:repeat(3,minmax(0,1fr))}
+  }
+  /* Printed or saved as a PDF: one landscape page, with the colors kept. */
+  @page{size:11in 8.5in;margin:0}
+  @media print{html{background:#f8f7f1} *{-webkit-print-color-adjust:exact;print-color-adjust:exact} body{padding:48px 52px} .map{max-width:none;margin:0;zoom:.86} .node,.db{break-inside:avoid}}
+</style>
+</head>
+<body>
+<div class="map">
+  <div class="top">
+    <b>How the system fits together</b>
+    <span class="mono">A community events platform</span>
+  </div>
+
+  <h2 class="mono">Where information comes in</h2>
+  <div class="grid four">
+    <div class="node">
+      <span class="chip mono"><i></i>Live</span>
+      <h3>Website forms</h3>
+      <p>Applications and sign-ups on the community website.</p>
+      <p><b>Saved the moment</b> someone submits.</p>
+    </div>
+    <div class="node">
+      <span class="chip mono"><i></i>Live</span>
+      <h3>Partiful</h3>
+      <p>RSVPs, plus-ones and answers, for every event you host.</p>
+      <p><b>Checked every 5 to 30 minutes.</b> Unofficial connection, so it can break.</p>
+    </div>
+    <div class="node">
+      <span class="chip mono"><i></i>Live</span>
+      <h3>Eventbrite</h3>
+      <p>Ticket holders for your events.</p>
+      <p><b>Checked every few minutes</b> near an event.</p>
+    </div>
+    <div class="node">
+      <span class="chip mono"><i></i>Live</span>
+      <h3>Door check-in</h3>
+      <p>Guests scan the QR code. Staff check people in and add walk-ins.</p>
+      <p><b>Recorded instantly.</b></p>
+    </div>
+  </div>
+
+  <div class="flow">
+    <svg viewBox="0 0 22 30" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 2v25M3 19l8 8 8-8"/></svg>
+    <span>Everything passes through <b>one Cloudflare Worker</b>, the only door into the database. It runs every minute.</span>
+  </div>
+
+  <div class="db">
+    <span class="mono">System of record</span>
+    <h3>Business database</h3>
+    <p>Cloudflare D1. One record per person, linking their RSVPs, check-ins, form entries and email status.</p>
+    <div class="stats">
+      <div><b>People</b><span>one record each</span></div>
+      <div><b>Events</b><span>past and upcoming</span></div>
+      <div><b>RSVPs</b><span>from both platforms</span></div>
+      <div><b>Form entries</b><span>from the website</span></div>
+      <div><b>Email status</b><span>subscribed or not</span></div>
+      <div><b>Sync log</b><span>every run recorded</span></div>
+    </div>
+  </div>
+
+  <div class="flow">
+    <svg viewBox="0 0 22 30" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 2v25M3 19l8 8 8-8"/></svg>
+    <span>The database feeds three places. <b>It is the master</b>: deleting a person happens here and the others follow.</span>
+  </div>
+
+  <h2 class="mono">Where it goes</h2>
+  <div class="grid three">
+    <div class="node">
+      <div class="chips"><span class="chip mono"><i></i>Live</span></div>
+      <h3>Email marketing</h3>
+      <p>Resend. <b>Both ways:</b> new people go out within 5 minutes, and an unsubscribe comes back within 15.</p>
+      <p>The domain is verified, so emails go out from the community's own address.</p>
+    </div>
+    <div class="node">
+      <div class="chips"><span class="chip mono"><i></i>Live</span></div>
+      <h3>Admin portal, your CRM</h3>
+      <p>A private part of the website. <b>People, Events, Forms, Activity and Settings</b>, plus QR check-in for any event.</p>
+      <p>Laid out for phones, iPads and laptops.</p>
+    </div>
+    <div class="node">
+      <div class="chips"><span class="chip mono"><i></i>Live</span></div>
+      <h3>AI agents</h3>
+      <p>An MCP server on the same domain. <b>22 tools</b> to read and manage the data, one token per teammate.</p>
+      <p>Paste a token into Claude Code, T3 Code or Codex, or sign in from Claude and ChatGPT.</p>
+    </div>
+  </div>
+</div>
+</body>
+</html>
