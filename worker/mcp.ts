@@ -17,7 +17,7 @@
 // can also make changes, and every change is written to `audit_log` under the token's
 // label. A revoked token stops working on its next request.
 import { checkTokenSecret, parseAgentToken, type Access } from "../src/lib/door/agent-token";
-import { addNote, addWalkIn, audit, changeTag, checkInGuest, createEvent, eventGuests, getEventDetail, getPerson, listEventsDetailed, listPeople, listSubmissions, mergeTwo, personByEmail, renamePerson, setCheckIn, stats, undoCheckIn, unsubscribePerson, EMAIL_STATUSES, PEOPLE_SORTS, type Actor, type Done, type EventDetail, type PersonSummary } from "./crm";
+import { addNote, addWalkIn, audit, changeTag, checkInGuest, createEvent, deletePerson, eventGuests, getEventDetail, getPerson, listEventsDetailed, listPeople, listSubmissions, mergeTwo, personByEmail, renamePerson, setCheckIn, stats, undoCheckIn, unsubscribePerson, EMAIL_STATUSES, PEOPLE_SORTS, type Actor, type Done, type EventDetail, type PersonSummary } from "./crm";
 import { attempts, callerKey, clock, countAttempt, later, type Background, type Database, type Env } from "./http";
 import { SOURCES, healthReport, recentRuns, runSource } from "./sync";
 import type { SourceName } from "./sync-shared";
@@ -172,7 +172,7 @@ const TOOLS: Tool[] = [
     annotations: READ,
     inputSchema: schema({
       query: { type: "string", description: "Words from a name or an email. Leave out to list everyone." },
-      email_status: { type: "string", enum: [...EMAIL_STATUSES], description: "Where they stand on the email list. 'removed' means deleted in Resend by hand, 'none' means no address on the list." },
+      email_status: { type: "string", enum: [...EMAIL_STATUSES], description: "Where they stand on the email list. 'removed' is no longer used, 'none' means no address on the list." },
       attended: { type: "boolean", description: "True for people who have been checked in at one event or more." },
       returning: { type: "boolean", description: "True for returning guests: checked in at, or said going to, two events or more." },
       event_id: { type: "string", description: "Only people connected to this event. See event_mode." },
@@ -490,6 +490,26 @@ const TOOLS: Tool[] = [
     async run(args, { db, actor }) {
       if (args.confirm !== true) return bad("This cannot be undone. Pass confirm: true once the teammate has agreed the two are the same person.");
       return settle(await mergeTwo(db, actor, args.person_id, args.other_person_id), (r) => ({ person_id: r.personId, merged_person_id: r.mergedId }));
+    },
+  },
+  {
+    name: "delete_person",
+    title: "Delete a person",
+    description:
+      "Delete a person and everything held about them: RSVPs, check-ins, website forms, email addresses, notes and tags, and any record merged into theirs. The database is the record, so this is the way to delete someone: each of their addresses is then deleted in Resend within about five minutes, and their RSVPs on Partiful or Eventbrite are not read back in. Deleting a contact in Resend does not delete anyone (it is put back). To stop email without deleting, use unsubscribe_person. THIS CANNOT BE UNDONE. Look at the record with get_person first, and pass confirm: true.",
+    access: "manage",
+    annotations: { ...CHANGE, destructiveHint: true, idempotentHint: false },
+    inputSchema: schema({ person_id: PERSON_ID, confirm: { type: "boolean", const: true, description: "Must be true: the teammate has asked for this person to be deleted." } }, ["person_id", "confirm"]),
+    async run(args, { db, actor }) {
+      if (args.confirm !== true) return bad("This cannot be undone. Pass confirm: true once the teammate has asked for this person to be deleted.");
+      return settle(await deletePerson(db, actor, args.person_id), (r) => ({
+        deleted_person_id: r.personId,
+        email_addresses_deleted: r.addresses,
+        rsvps_deleted: r.registrations,
+        check_ins_deleted: r.checkIns,
+        forms_deleted: r.submissions,
+        resend: r.addresses ? "Each address is deleted in Resend at the next push, within about five minutes." : "They had no address on the email list.",
+      }));
     },
   },
   {

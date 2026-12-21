@@ -3,7 +3,7 @@
 // D1 binding. No other host has a fake, so a call anywhere else fails the test.
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
-import { addNote, changeTag, createEvent, listActivity, listEventsDetailed, listPeople, loadPerson, mergePeople, peopleOptions, peopleQuery, renamePerson, runSync, setCheckIn, syncAlerts, syncHealth, unsubscribePerson } from "../src/lib/admin/crm.ts";
+import { addNote, changeTag, createEvent, deletePerson, listActivity, listEventsDetailed, listPeople, loadPerson, mergePeople, peopleOptions, peopleQuery, renamePerson, runSync, setCheckIn, syncAlerts, syncHealth, unsubscribePerson } from "../src/lib/admin/crm.ts";
 import { SESSION_MS } from "../src/lib/admin/session.ts";
 import { guestCheckIn, loadDoorEvent } from "../src/lib/door/checkin.ts";
 import { clock } from "../worker/http.ts";
@@ -38,6 +38,7 @@ const everything = (person, other) => ({
   addNote: (s, o) => addNote(s, person, "A note", o),
   changeTag: (s, o) => changeTag(s, person, "vip", false, o),
   unsubscribePerson: (s, o) => unsubscribePerson(s, person, o),
+  deletePerson: (s, o) => deletePerson(s, person, o),
   mergePeople: (s, o) => mergePeople(s, person, other, o),
   listEventsDetailed: (s, o) => listEventsDetailed(s, {}, o),
   createEvent: (s, o) => createEvent(s, { title: "Sneaky", startsAt: "2027-01-15T18:30" }, o),
@@ -108,6 +109,13 @@ test("a master login reads and changes people through the website", async () => 
   assert.deepEqual([(await mergePeople(session, sam, sam, options)).reason, (await mergePeople(session, sam, "x", options)).reason], ["conflict", "not_found"]);
   for (const id of ["", "x", "../../sync/run/people", `${sam}/merge`, "' OR 1=1"]) assert.equal((await loadPerson(session, id, options)).reason, "not_found", id);
   assert.equal((await loadPerson(session, crypto.randomUUID(), options)).reason, "not_found");
+
+  // Deleting is the last word on a person: the record is gone, and so is asking again.
+  const deleted = await deletePerson(session, sam, options);
+  assert.deepEqual([deleted.ok, deleted.data.personId, deleted.data.addresses], [true, sam, 1]);
+  assert.equal((await loadPerson(session, sam, options)).reason, "not_found");
+  assert.equal((await deletePerson(session, sam, options)).reason, "not_found");
+  assert.equal((await deletePerson(session, "../../sync/run/people", options)).reason, "not_found");
 });
 
 test("a master login sees events, makes one, switches check-in, and reads and runs the sync", async () => {

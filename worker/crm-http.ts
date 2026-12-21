@@ -11,6 +11,7 @@
 //   POST /admin/crm/people/:id/tags             add or remove a tag
 //   POST /admin/crm/people/:id/unsubscribe      take them off the email list
 //   POST /admin/crm/people/:id/merge            make this and another record one
+//   POST /admin/crm/people/:id/delete           delete them, here and in Resend
 //   GET  /admin/crm/events                      every event with its counts
 //   POST /admin/crm/events                      make an event by hand
 //   GET  /admin/crm/events/:event               one event with its counts
@@ -21,7 +22,7 @@
 //   GET  /admin/crm/activity                    the audit trail
 //   GET  /admin/crm/submissions                 recent website forms
 import type { Role } from "../src/lib/door/rules";
-import { addNote, audit, changeTag, createEvent, getEventDetail, getPerson, listAudit, listEventsDetailed, listPeople, listSubmissions, mergeTwo, peopleOptions, renamePerson, setCheckIn, unsubscribePerson, type Actor, type Done } from "./crm";
+import { addNote, audit, changeTag, createEvent, deletePerson, getEventDetail, getPerson, listAudit, listEventsDetailed, listPeople, listSubmissions, mergeTwo, peopleOptions, renamePerson, setCheckIn, unsubscribePerson, type Actor, type Done } from "./crm";
 import { invalid, notFound, readObject, reply, type Env } from "./http";
 import { SOURCES, healthReport, recentRuns, runSource, syncAlerts } from "./sync";
 import type { SourceName } from "./sync-shared";
@@ -89,6 +90,7 @@ export async function crm(request: Request, env: Env, parts: string[], login: Lo
     if (action === "tags") return done(await changeTag(db, actor, id, input.tag, input.remove === true ? "remove" : "add"));
     if (action === "unsubscribe") return done(await unsubscribePerson(db, actor, id));
     if (action === "merge") return done(await mergeTwo(db, actor, id, input.otherId));
+    if (action === "delete") return input.confirm === true ? done(await deletePerson(db, actor, id)) : invalid();
     return notFound();
   }
 

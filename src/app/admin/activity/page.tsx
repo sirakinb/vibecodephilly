@@ -14,17 +14,19 @@ function what(entry: AuditEntry): string {
   const { detail } = entry;
   switch (entry.action) {
     case "person.rename":
-      return `Corrected a name to “${text(detail.to)}”`;
+      return detail.to ? `Corrected a name to “${text(detail.to)}”` : "Corrected a name";
     case "person.note":
       return "Added a note";
     case "person.tag_add":
-      return `Added the tag “${text(detail.tag)}”`;
+      return detail.tag ? `Added the tag “${text(detail.tag)}”` : "Added a tag";
     case "person.tag_remove":
-      return `Removed the tag “${text(detail.tag)}”`;
+      return detail.tag ? `Removed the tag “${text(detail.tag)}”` : "Removed a tag";
     case "person.unsubscribe":
       return "Unsubscribed someone from email";
     case "person.merge":
       return "Merged two records";
+    case "person.delete":
+      return "Deleted a person and everything held about them";
     case "event.create":
       return `Made the event “${text(detail.title)}”`;
     case "event.check_in":

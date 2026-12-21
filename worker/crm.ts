@@ -492,6 +492,66 @@ export async function unsubscribePerson(db: Database, actor: Actor, id: unknown)
   return { ok: true, personId: live.id, addresses, alreadyUnsubscribed: false };
 }
 
+// Deletes a person and everything held about them: their RSVPs, check-ins, website
+// forms, email addresses, notes, tags and corrected name, and any record merged into
+// theirs. The database is the record, so this is the one way to delete, and the rest
+// follows from it (migrations/0009_deletes.sql):
+//   each address is deleted in Resend at the next push, within about five minutes
+//   an RSVP still on Partiful or Eventbrite is not read back in
+//   an unsubscribe is remembered, so if the address ever returns it stays unsubscribed
+// What is kept: a line in the audit trail saying who deleted a person and how much went
+// with them, with no name or address in it. Earlier lines about the person stay as a
+// record that something was done, without their detail or a link to anyone. If the
+// person turns up again (a new form, an RSVP to another event, a
+// check-in), they start afresh as a new record.
+export async function deletePerson(db: Database, actor: Actor, id: unknown): Promise<Done<{ personId: string; addresses: number; registrations: number; checkIns: number; submissions: number }>> {
+  const live = await livePerson(db, id);
+  if (!live) return fail("not_found", "No person has that id.");
+  // This record and every record merged into it.
+  const WHO = "(SELECT ?1 UNION ALL SELECT id FROM people WHERE merged_into = ?1)";
+  const EMAILS = `(SELECT value FROM person_identities WHERE kind = 'email' AND person_id IN ${WHO} UNION SELECT email_normalized FROM email_contacts WHERE person_id IN ${WHO})`;
+  const held = await db
+    .prepare(
+      `SELECT (SELECT count(*) FROM email_contacts WHERE person_id IN ${WHO}) AS addresses, (SELECT count(*) FROM registrations WHERE person_id IN ${WHO}) AS registrations,
+              (SELECT count(*) FROM check_ins WHERE person_id IN ${WHO}) AS check_ins, (SELECT count(*) FROM submissions WHERE person_id IN ${WHO}) AS submissions`,
+    )
+    .bind(live.id)
+    .first<{ addresses: number; registrations: number; check_ins: number; submissions: number }>();
+  const counts = { addresses: held?.addresses ?? 0, registrations: held?.registrations ?? 0, checkIns: held?.check_ins ?? 0, submissions: held?.submissions ?? 0 };
+  const now = isoNow();
+  const run = (sql: string) => db.prepare(sql).bind(live.id);
+  await db.batch([
+    // Staff screens for the events they were part of learn that something changed.
+    db
+      .prepare(
+        `INSERT INTO event_activity (event_id, version, updated_at)
+         SELECT event_id, 1, ?2 FROM (SELECT event_id FROM registrations WHERE person_id IN ${WHO} UNION SELECT event_id FROM check_ins WHERE person_id IN ${WHO}) WHERE true
+         ON CONFLICT (event_id) DO UPDATE SET version = version + 1, updated_at = excluded.updated_at`,
+      )
+      .bind(live.id, now),
+    run(`DELETE FROM birthdays WHERE email_normalized IN ${EMAILS}`),
+    run(`UPDATE audit_log SET detail = '{}', person_id = NULL WHERE person_id IN ${WHO} OR json_extract(detail, '$.checkInId') IN (SELECT id FROM check_ins WHERE person_id IN ${WHO})`),
+    // Someone else's arrival that was recorded against one of their RSVPs stays, on its own.
+    run(`UPDATE check_ins SET registration_id = NULL WHERE registration_id IN (SELECT id FROM registrations WHERE person_id IN ${WHO}) AND (person_id IS NULL OR person_id NOT IN ${WHO})`),
+    run(`DELETE FROM check_ins WHERE person_id IN ${WHO}`),
+    run(`DELETE FROM registrations WHERE person_id IN ${WHO}`),
+    run(`DELETE FROM submissions WHERE person_id IN ${WHO}`),
+    run(`DELETE FROM email_contacts WHERE person_id IN ${WHO}`),
+    // The triggers time a removal by the database's clock. This puts it on ours.
+    db.prepare(`UPDATE email_removals SET removed_at = ?2 WHERE email_normalized IN (SELECT value FROM person_identities WHERE kind = 'email' AND person_id IN ${WHO})`).bind(live.id, now),
+    run(`DELETE FROM person_identities WHERE person_id IN ${WHO}`),
+    run(`DELETE FROM person_notes WHERE person_id IN ${WHO}`),
+    run(`DELETE FROM person_tags WHERE person_id IN ${WHO}`),
+    run(`DELETE FROM person_profiles WHERE person_id IN ${WHO}`),
+    run(`DELETE FROM person_index WHERE person_id IN ${WHO}`),
+    run(`DELETE FROM person_terms WHERE person_id IN ${WHO}`),
+    run("DELETE FROM people WHERE merged_into = ?1"),
+    run("DELETE FROM people WHERE id = ?1"),
+    audit(db, actor, { action: "person.delete", detail: { personId: live.id, ...counts } }, now),
+  ]);
+  return { ok: true, personId: live.id, ...counts };
+}
+
 // Makes two records one, the way the sync does when it finds two are the same human
 // (worker/identity.ts): the older record carries on, the newer stays only as a pointer
 // to it, and every identity, RSVP, arrival, form, email, note, tag and audit line moves

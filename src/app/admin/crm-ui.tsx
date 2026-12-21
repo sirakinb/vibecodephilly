@@ -2,7 +2,7 @@
 
 import { usePathname, useRouter } from "next/navigation";
 import { useActionState, useEffect, useRef, useState, type ReactNode } from "react";
-import { changeCheckIn, merge, newEvent, runSyncNow, saveName, saveNote, saveTag, unsubscribe, type FormState } from "./crm-actions";
+import { changeCheckIn, merge, newEvent, removePerson, runSyncNow, saveName, saveNote, saveTag, unsubscribe, type FormState } from "./crm-actions";
 
 // The small interactive pieces of the CRM. Everything else is drawn on the server.
 
@@ -88,7 +88,6 @@ export function PeopleFilters({ values, options }: { values: FilterValues; optio
             <option value="">Any email status</option>
             <option value="subscribed">Subscribed</option>
             <option value="unsubscribed">Unsubscribed</option>
-            <option value="removed">Removed in Resend</option>
             <option value="none">No email</option>
           </select>
         </label>
@@ -288,6 +287,29 @@ export function Unsubscribe({ id, name }: { id: string; name: string }) {
         </label>
         <button type="submit" className="crm-button" data-danger disabled={pending}>
           {pending ? "Unsubscribing…" : "Unsubscribe"}
+        </button>
+        <Said state={state} />
+      </form>
+    </Careful>
+  );
+}
+
+export function DeletePerson({ id, name }: { id: string; name: string }) {
+  const [state, action, pending] = useActionState(removePerson, null);
+  return (
+    <Careful summary="Delete this person">
+      <form action={action}>
+        <input type="hidden" name="id" value={id} />
+        <p>
+          Everything held about {name} is deleted: RSVPs, check-ins, website forms, notes, tags and email addresses. Their addresses are deleted in Resend within five minutes. If they only want
+          no more email, unsubscribe them instead. <b>This can’t be undone.</b>
+        </p>
+        <label className="crm-check">
+          <input type="checkbox" name="confirm" value="yes" required />
+          Delete {name} and everything held about them
+        </label>
+        <button type="submit" className="crm-button" data-danger disabled={pending}>
+          {pending ? "Deleting…" : "Delete this person"}
         </button>
         <Said state={state} />
       </form>

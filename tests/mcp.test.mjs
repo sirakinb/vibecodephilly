@@ -162,7 +162,7 @@ test("the earlier protocol: initialize agrees a version, then ping, tools/list a
   assert.deepEqual((await legacy(db, manage.token, "ping"))[1], { jsonrpc: "2.0", id: nextId, result: {} });
 
   const [, listed] = await legacy(db, manage.token, "tools/list");
-  assert.equal(listed.result.tools.length, 19);
+  assert.equal(listed.result.tools.length, 20);
   assert.equal("resultType" in listed.result, false);
   const [, called] = await legacy(db, manage.token, "tools/call", { name: "get_stats", arguments: {} }, null);
   assert.deepEqual([called.result.isError, called.result.structuredContent.people, JSON.parse(called.result.content[0].text).people], [false, 7, 7]);
@@ -188,7 +188,7 @@ test("the current protocol: no handshake, every request carries its version, and
   );
 
   const [, listed] = await modern(db, manage.token, "tools/list");
-  assert.deepEqual([listed.result.resultType, listed.result.tools.length, listed.result.ttlMs, listed.result.cacheScope], ["complete", 19, 300_000, "private"]);
+  assert.deepEqual([listed.result.resultType, listed.result.tools.length, listed.result.ttlMs, listed.result.cacheScope], ["complete", 20, 300_000, "private"]);
   const [, called] = await modern(db, manage.token, "tools/call", { name: "get_stats", arguments: {} });
   assert.deepEqual([called.result.resultType, called.result.isError, called.result.structuredContent.people], ["complete", false, 7]);
   // A tool name that is not plain ASCII is carried in base64, and still has to match.
@@ -260,7 +260,7 @@ test("tools are described well enough for a model to use: names, descriptions an
   const tools = (await modern(db, manage.token, "tools/list"))[1].result.tools;
   assert.deepEqual(
     tools.map((t) => t.name),
-    ["search_people", "get_person", "list_events", "get_event", "list_submissions", "sync_health", "get_stats", "check_in_guest", "undo_check_in", "add_walk_in", "create_event", "set_event_check_in", "update_person_name", "add_person_note", "add_person_tag", "remove_person_tag", "unsubscribe_person", "merge_people", "run_sync"],
+    ["search_people", "get_person", "list_events", "get_event", "list_submissions", "sync_health", "get_stats", "check_in_guest", "undo_check_in", "add_walk_in", "create_event", "set_event_check_in", "update_person_name", "add_person_note", "add_person_tag", "remove_person_tag", "unsubscribe_person", "merge_people", "delete_person", "run_sync"],
   );
   assert.equal(new Set(tools.map((t) => t.name)).size, tools.length);
   for (const t of tools) {
@@ -276,7 +276,7 @@ test("tools are described well enough for a model to use: names, descriptions an
   assert.deepEqual(readable.map((t) => t.name), tools.slice(0, 7).map((t) => t.name));
   assert.equal(readable.every((t) => t.annotations.readOnlyHint === true), true);
   assert.equal(tools.slice(7).every((t) => t.annotations.readOnlyHint === false), true);
-  assert.deepEqual(tools.filter((t) => t.annotations.destructiveHint).map((t) => t.name), ["undo_check_in", "unsubscribe_person", "merge_people"]);
+  assert.deepEqual(tools.filter((t) => t.annotations.destructiveHint).map((t) => t.name), ["undo_check_in", "unsubscribe_person", "merge_people", "delete_person"]);
   // The same list either way it is asked for.
   assert.deepEqual((await legacy(db, manage.token, "tools/list"))[1].result.tools, tools);
 });
@@ -298,6 +298,7 @@ test("a read token can look and cannot change: every manage tool refuses it and 
     remove_person_tag: { person_id: sam, tag: "vip" },
     unsubscribe_person: { person_id: sam, confirm: true },
     merge_people: { person_id: sam, other_person_id: casey, confirm: true },
+    delete_person: { person_id: sam, confirm: true },
     run_sync: { source: "people" },
   };
   for (const [name, args] of Object.entries(attempts)) {
@@ -446,6 +447,16 @@ test("manage tools change what they say, once, and every change is audited under
   assert.deepEqual([...new Set(audits(db).map((a) => `${a.actor_kind}|${a.actor_id}|${a.actor_label}|${a.via}`))], [`token|${manage.id}|Sam's Codex|mcp`]);
   // The token itself is never written down.
   assert.equal(JSON.stringify(rows(db, "SELECT * FROM audit_log")).includes(manage.token.split("_")[2]), false);
+
+  // Deleting a person needs a plain yes. Then they are gone, and it is on the trail.
+  const casey = personId(db, "casey@example.com");
+  assert.equal((await tool(db, manage.token, "delete_person", { person_id: casey })).isError, true);
+  assert.equal((await tool(db, manage.token, "get_person", { person_id: casey })).isError, false);
+  const deleted = await tool(db, manage.token, "delete_person", { person_id: casey, confirm: true });
+  assert.deepEqual([deleted.isError, deleted.deleted_person_id, deleted.email_addresses_deleted, deleted.rsvps_deleted], [false, casey, 1, 1]);
+  assert.equal((await tool(db, manage.token, "get_person", { person_id: casey })).isError, true);
+  assert.equal((await tool(db, manage.token, "delete_person", { person_id: casey, confirm: true })).isError, true);
+  assert.deepEqual([audits(db).at(-1).action, audits(db).at(-1).actor_label, rows(db, "SELECT email_normalized FROM email_removals")], ["person.delete", "Sam's Codex", [{ email_normalized: "casey@example.com" }]]);
 });
 
 test("no answer is larger than the limit: long lists lose rows from the end and say so", async () => {

@@ -107,6 +107,7 @@ How the changes behave:
 - **Correcting a name** wins over every name that arrives from a form, an RSVP or the email list from then on, and is sent to Resend for that person's addresses.
 - **Unsubscribing** sets every address the person has to unsubscribed and moves `updated_at`, so the next `resend_push` sends it to Resend. Nothing can set it back: the pull only ever turns `unsubscribed` on and the push only ever sends `unsubscribed: true`. There is no undo in the portal.
 - **Merging** follows the sync's own rule: the older record carries on, the newer stays only as a pointer (`people.merged_into`), and every identity, RSVP, arrival, form, email, note, tag and audit line moves across. Nothing is deleted, and the old address of the record goes to the one that carries on. There is no undo.
+- **Deleting a person** removes everything held about them: RSVPs, check-ins, website forms, email addresses, notes, tags and corrected name, and any record merged into theirs. Their addresses are deleted in Resend at the next `resend_push`. The audit trail keeps a line saying who deleted a person and how much went with them, with no name or address in it. There is no undo. See "Deleting" below.
 - **The audit trail** (`audit_log`) gets a line for every change to a person, an event or a check-in, written with the change: which login or MCP token, when, what. Staff check-ins and undos at the door are recorded too, for every role.
 
 ### How the People list stays fast
@@ -144,15 +145,36 @@ Each tick runs one source, and each run does one small piece of work, which keep
 | --- | --- | --- |
 | `partiful` | Finds the events this account hosts or co-hosts, makes an `events` row for a new one, and reads one event's guests | Events hourly. Guests every 5 to 10 minutes from two days before an event until 12 hours after, every 30 minutes otherwise |
 | `eventbrite` | The same, for the organization's Eventbrite events | The same |
-| `resend_pull` | Reads the whole Resend audience and applies unsubscribes, people added there by hand, and contacts deleted there | Every 15 minutes |
-| `resend_push` | Sends new people, changed names and unsubscribes to Resend, 20 a run | Every 5 minutes when anything is waiting |
+| `resend_pull` | Reads the whole Resend audience and applies unsubscribes and people added there by hand. Notices contacts deleted there and queues them to be put back | Every 15 minutes |
+| `resend_push` | Sends new people, changed names and unsubscribes to Resend, 20 a run, and deletes what was deleted here, 10 a run | Every 5 minutes when anything is waiting |
 | `people` | Links any row that has no person yet, and brings the People list's index up to date with what moved. Once a day: tidies up and drops run history older than 30 days | Every 5 minutes |
 
 Events: a new listing gets an event with a readable id (`brunch-and-building-2026-12-12`). A Partiful and an Eventbrite listing become the same event only when they fall on the same local day and every word of the shorter title is in the longer one. An event the sync made follows its listing if the host renames or moves it. An event made by hand is never changed.
 
 Guests: a guest whose RSVP has not changed is not rewritten. Someone no longer on the platform's list is marked `removed`, never deleted. A past event's guests are read once after it is over and then left alone (`event_sync.final`), which is what lets the door say "welcome back".
 
-Resend: an unsubscribe always wins. The pull only ever turns `unsubscribed` on, and the push only ever sends `unsubscribed: true`, so neither side can re-subscribe anyone. A contact deleted in Resend is marked (`resend_deleted_at`), the person stays, and they are not sent back. Only the "General" audience is ever written to. To have a change pushed, update the `email_contacts` row and move its `updated_at`: a row is waiting whenever `updated_at` is later than `resend_synced_at`.
+Resend: an unsubscribe always wins. The pull only ever turns `unsubscribed` on, and the push only ever sends `unsubscribed: true`, so neither side can re-subscribe anyone. Only the "General" audience is ever written to. To have a change pushed, update the `email_contacts` row and move its `updated_at`: a row is waiting whenever `updated_at` is later than `resend_synced_at`.
+
+### Deleting
+
+The database is the record of who exists and who is on the email list. There is one way to delete, and it is here.
+
+| What happens | What the system does |
+| --- | --- |
+| A person is deleted here (the portal's "Delete this person", the MCP tool `delete_person`, or SQL by hand) | Each of their addresses is deleted in Resend at the next `resend_push`, within about five minutes. Nothing brings them back: not a pull from Resend, and not a guest list read again from Partiful or Eventbrite |
+| A contact is deleted in Resend | Nothing is deleted here. The address is still in the database, so the next pull notices and the next push puts the contact back, unsubscribed if it was |
+| Someone unsubscribes in Resend | They are unsubscribed here at the next pull, within 15 minutes |
+| Someone is unsubscribed here | They are unsubscribed in Resend at the next push, within five minutes |
+
+How it holds (`migrations/0009_deletes.sql`):
+
+- A trigger on `email_contacts` writes every deleted address to `email_removals`, whichever way the delete was made. The push works through that table and records when Resend was told (`resend_removed_at`). An address that is on the list is never deleted in Resend, whatever that table says.
+- A trigger on `registrations` writes every deleted Partiful or Eventbrite RSVP to `registration_removals`, and a second one refuses to store that RSVP again. To let one back in, delete its row from `registration_removals`.
+- An unsubscribe outlives a delete. If a deleted address ever returns (the person fills in a form, RSVPs to another event or checks in), it comes back as a new record, and unsubscribed if it was unsubscribed before.
+- A removal is forgotten a week after Resend has been told, unless it holds an unsubscribe or something of that address is still in the database.
+
+To stop emailing someone, unsubscribe them. Delete is for removing a person altogether.
+
 
 ### Secrets
 

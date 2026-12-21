@@ -150,6 +150,7 @@ A person is named by `person_id` and an event by `event_id` (a readable id such 
 | `add_person_tag`, `remove_person_tag` | Add or remove a tag. |
 | `unsubscribe_person` | Take a person off the email list. It reaches Resend within about five minutes and cannot be undone. Needs `confirm: true`. |
 | `merge_people` | Make two records of the same human one. Cannot be undone. Needs `confirm: true`. |
+| `delete_person` | Delete a person and everything held about them. Their addresses are deleted in Resend within about five minutes, and their RSVPs are not read back in from Partiful or Eventbrite. Cannot be undone. Needs `confirm: true`. |
 | `run_sync` | Run one sync source now. |
 
 A `read` token is shown only the read tools, and is refused, with a message saying why, if it calls one of the others.

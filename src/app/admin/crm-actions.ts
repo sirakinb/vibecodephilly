@@ -3,7 +3,7 @@
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { currentSession, endSession } from "@/lib/admin/auth";
-import { addNote, changeTag, createEvent, mergePeople, renamePerson, runSync, setCheckIn, unsubscribePerson, type CrmOutcome } from "@/lib/admin/crm";
+import { addNote, changeTag, createEvent, deletePerson, mergePeople, renamePerson, runSync, setCheckIn, unsubscribePerson, type CrmOutcome } from "@/lib/admin/crm";
 import type { Session } from "@/lib/admin/session";
 import { isCheckInMode } from "@/lib/door/window";
 
@@ -84,6 +84,14 @@ export async function merge(_prev: FormState, form: FormData): Promise<FormState
   return attempt(
     (session) => mergePeople(session, text(form, "id"), text(form, "otherId")),
     (data) => redirect(`/admin/people/${data.personId}`),
+  );
+}
+
+export async function removePerson(_prev: FormState, form: FormData): Promise<FormState> {
+  if (text(form, "confirm") !== "yes") return said("Tick the box to confirm. This can’t be undone.");
+  return attempt(
+    (session) => deletePerson(session, text(form, "id")),
+    () => redirect("/admin/people"),
   );
 }
 

@@ -108,6 +108,10 @@ export async function mergePeople(session: Session, id: string, otherId: string,
   return change<{ personId: string; mergedId: string }>(session, id, "merge", { otherId }, options);
 }
 
+// Deletes a person and everything held about them, here and in Resend.
+export const deletePerson = (session: Session, id: string, options: WorkerOptions = {}) =>
+  change<{ personId: string; addresses: number; registrations: number; checkIns: number; submissions: number }>(session, id, "delete", { confirm: true }, options);
+
 export type EventsPage = { events: EventDetail[]; total: number; nextOffset: number | null };
 
 export const listEventsDetailed = (session: Session, page: { when?: string; offset?: number } = {}, options: WorkerOptions = {}) =>

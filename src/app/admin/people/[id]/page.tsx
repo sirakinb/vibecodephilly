@@ -4,7 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { loadPerson, type TimelineEntry } from "@/lib/admin/crm";
 import { clockTime, dateTime, shortDate } from "@/lib/door/format";
 import { CrmShell, CrmUnavailable, refused, requireMaster } from "../../crm-shell";
-import { NameEditor, NoteForm, TagEditor, Unsubscribe } from "../../crm-ui";
+import { DeletePerson, NameEditor, NoteForm, TagEditor, Unsubscribe } from "../../crm-ui";
 
 export const metadata: Metadata = { title: "Person", robots: { index: false, follow: false } };
 
@@ -258,6 +258,12 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
             <Link href={`/admin/people/${person.id}/merge`} className="crm-link">
               Merge with another record
             </Link>
+          </section>
+
+          <section>
+            <h2>Delete</h2>
+            <p className="crm-more">Deleting here is the way to delete someone. Resend follows. Deleting a contact in Resend does not delete them: they are put back.</p>
+            <DeletePerson id={person.id} name={name} />
           </section>
         </aside>
       </div>

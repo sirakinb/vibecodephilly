@@ -1,12 +1,15 @@
 // The email list, kept in step with Resend in both directions (secret RESEND_API_KEY).
 //
-//   pull  reads the whole audience and applies what changed there: unsubscribes, people
-//         added by hand, and contacts deleted by hand
-//   push  sends what changed here: new people, a new name, an unsubscribe
+//   pull  reads the whole audience and applies what changed there: unsubscribes and
+//         people added by hand
+//   push  sends what changed here: new people, a new name, an unsubscribe, and deletes
 //
-// Two rules hold in both directions:
+// Three rules hold in both directions:
 //   An unsubscribe always wins. Pull only ever turns `unsubscribed` on. Push only ever
 //   sends `unsubscribed: true`. Nothing here can re-subscribe anyone, on either side.
+//   The database is the record of who is on the list. An address deleted here is
+//   deleted in Resend (table `email_removals`, migrations/0009_deletes.sql). A contact
+//   deleted in Resend is still here, so it is put back, unsubscribed if it was.
 //   Only one audience is ever written to: the one named below.
 import { clock, isoNow, type Database, type Env, type Statement } from "./http";
 import { linkPeople } from "./identity";
@@ -20,11 +23,12 @@ const CONTACTS = `https://api.resend.com/audiences/${RESEND_AUDIENCE}/contacts`;
 const PACE_MS = 550;
 const PULL_EVERY = 15 * MINUTE;
 const PUSH_EVERY = 5 * MINUTE;
-// Per run: 1,200 contacts read, 20 written. The rest carries on at the next tick. One
-// contact can take three calls (create, find, update), so calls are capped as well,
-// under the free plan's 50 a run.
+// Per run: 1,200 contacts read, 20 written, 10 deleted. The rest carries on at the next
+// tick. One contact can take three calls (create, find, update), so calls are capped as
+// well, under the free plan's 50 a run.
 const MAX_PULL_PAGES = 12;
 const MAX_PUSH = 20;
+const MAX_DELETES = 10;
 const MAX_PUSH_CALLS = 40;
 const DAY = 24 * 60 * MINUTE;
 
@@ -62,14 +66,21 @@ const BEHIND = `(
   OR (email_contacts.first_name IS NOT NULL AND email_contacts.first_name IS NOT excluded.first_name)
   OR (email_contacts.last_name IS NOT NULL AND email_contacts.last_name IS NOT excluded.last_name))`;
 
-// What a pull does to one address. A new address becomes a row. A known one takes
-// Resend's unsubscribe, fills a blank name, and has its Resend id refreshed. A row with
-// nothing to change is skipped (the last WHERE), so a quiet pull writes nothing.
+// True for a contact Resend still holds that was deleted here: the one in the reply `j`
+// was made before the delete, so it is the old contact and not somebody added since.
+const DELETED_HERE = `EXISTS (
+  SELECT 1 FROM email_removals r WHERE r.email_normalized = json_extract(j.value, '$.key')
+    AND (json_extract(j.value, '$.createdAt') IS NULL OR json_extract(j.value, '$.createdAt') <= r.removed_at))`;
+
+// What a pull does to one address. A new address becomes a row, unless it was deleted
+// here and Resend has not caught up. A known one takes Resend's unsubscribe, fills a
+// blank name, and has its Resend id refreshed. A row with nothing to change is skipped
+// (the last WHERE), so a quiet pull writes nothing.
 const APPLY = `
   INSERT INTO email_contacts (email_normalized, email, first_name, last_name, unsubscribed, source, resend_contact_id, subscribed_at, resend_synced_at, created_at, updated_at)
   SELECT json_extract(value, '$.key'), json_extract(value, '$.email'), json_extract(value, '$.first'), json_extract(value, '$.last'), json_extract(value, '$.unsubscribed'),
          'resend', json_extract(value, '$.id'), json_extract(value, '$.createdAt'), ?2, ?2, ?2
-  FROM json_each(?1) WHERE true
+  FROM json_each(?1) j WHERE NOT ${DELETED_HERE}
   ON CONFLICT (email_normalized) DO UPDATE SET
     unsubscribed = max(email_contacts.unsubscribed, excluded.unsubscribed),
     first_name = coalesce(email_contacts.first_name, excluded.first_name),
@@ -89,25 +100,37 @@ const APPLY = `
      OR (NOT ${BEHIND} AND (email_contacts.resend_synced_at IS NULL OR email_contacts.updated_at > email_contacts.resend_synced_at))`;
 
 // A Resend id belongs to one address. If Resend now gives an id we hold to a different
-// address, the address we had it under is no longer there: marked as deleted in Resend
-// and its id let go, so one odd contact cannot stop every later pull or push. `?1` is a
-// JSON list of {key, id}.
+// address, the address we had it under is no longer there: its id is let go and it
+// waits to be sent again, so one odd contact cannot stop every later pull or push. `?1`
+// is a JSON list of {key, id}.
 const RELEASE = `
-  UPDATE email_contacts SET resend_contact_id = NULL, resend_deleted_at = ?2, updated_at = ?2
+  UPDATE email_contacts SET resend_contact_id = NULL, resend_synced_at = NULL, updated_at = ?2
   WHERE resend_contact_id IN (SELECT json_extract(value, '$.id') FROM json_each(?1))
     AND email_normalized <> (SELECT json_extract(j.value, '$.key') FROM json_each(?1) j WHERE json_extract(j.value, '$.id') = email_contacts.resend_contact_id)`;
 
 const TALLY = `
   SELECT
-    (SELECT count(*) FROM json_each(?1) j WHERE NOT EXISTS (SELECT 1 FROM email_contacts c WHERE c.email_normalized = json_extract(j.value, '$.key'))) AS added,
+    (SELECT count(*) FROM json_each(?1) j WHERE NOT EXISTS (SELECT 1 FROM email_contacts c WHERE c.email_normalized = json_extract(j.value, '$.key')) AND NOT ${DELETED_HERE}) AS added,
     (SELECT count(*) FROM json_each(?1) j JOIN email_contacts c ON c.email_normalized = json_extract(j.value, '$.key')
       WHERE c.unsubscribed = 0 AND json_extract(j.value, '$.unsubscribed') = 1) AS unsubscribed`;
 
+// A contact deleted here that Resend still holds: the delete is still to do, or did not
+// take. It goes back in the queue, with the id Resend has for it now.
+const DELETE_AGAIN = `
+  UPDATE email_removals SET resend_removed_at = NULL,
+    resend_contact_id = (SELECT json_extract(j.value, '$.id') FROM json_each(?1) j WHERE json_extract(j.value, '$.key') = email_removals.email_normalized)
+  WHERE EXISTS (
+    SELECT 1 FROM json_each(?1) j WHERE json_extract(j.value, '$.key') = email_removals.email_normalized
+      AND (json_extract(j.value, '$.createdAt') IS NULL OR json_extract(j.value, '$.createdAt') <= email_removals.removed_at)
+      AND (email_removals.resend_removed_at IS NOT NULL OR email_removals.resend_contact_id IS NOT json_extract(j.value, '$.id')))`;
+
 // Contacts we hold a Resend id for that the finished read did not contain: someone
-// deleted them in Resend. Marked, never deleted here. Skipped when the read came back
-// smaller than four fifths of what we hold, so a broken reply cannot mark everyone.
-const MARK_DELETED = `
-  UPDATE email_contacts SET resend_deleted_at = ?2, updated_at = ?2
+// deleted them in Resend. Deleting there is not a way to delete, so the id is let go
+// and the next push puts the contact back, unsubscribed if it was. Skipped when the
+// read came back smaller than four fifths of what we hold, so a broken reply cannot
+// send everyone again.
+const RESTORE = `
+  UPDATE email_contacts SET resend_contact_id = NULL, resend_synced_at = NULL, updated_at = ?2
   WHERE resend_contact_id IS NOT NULL AND resend_deleted_at IS NULL
     AND resend_contact_id NOT IN (SELECT value FROM json_each(?1))
     AND (resend_synced_at IS NULL OR resend_synced_at < ?3)
@@ -152,17 +175,20 @@ export async function resendPull(env: Env, context: RunContext): Promise<Outcome
 
   const pulled = clean(fetched);
   const seen = [...new Set([...seenBefore, ...fetched.map((c) => c.id).filter((id): id is string => typeof id === "string")])];
-  const counts: Record<string, number> = { contacts: pulled.length, added: 0, unsubscribed: 0, changed: 0, deleted_in_resend: 0 };
+  // `restoring`: deleted in Resend, still here, on their way back at the next push.
+  // `deletes_waiting`: deleted here, still in Resend, queued for the next push.
+  const counts: Record<string, number> = { contacts: pulled.length, added: 0, unsubscribed: 0, changed: 0, restoring: 0, deletes_waiting: 0 };
 
   if (pulled.length || done) {
     const payload = JSON.stringify(pulled);
-    const statements: Statement[] = [env.DB.prepare(TALLY).bind(payload), env.DB.prepare(RELEASE).bind(payload, now), env.DB.prepare(APPLY).bind(payload, now)];
-    if (done) statements.push(env.DB.prepare(MARK_DELETED).bind(JSON.stringify(seen), now, startedAt, seen.length));
+    const statements: Statement[] = [env.DB.prepare(TALLY).bind(payload), env.DB.prepare(RELEASE).bind(payload, now), env.DB.prepare(APPLY).bind(payload, now), env.DB.prepare(DELETE_AGAIN).bind(payload)];
+    if (done) statements.push(env.DB.prepare(RESTORE).bind(JSON.stringify(seen), now, startedAt, seen.length));
     const results = await env.DB.batch<{ added: number; unsubscribed: number }>(statements);
     counts.added = results[0].results[0]?.added ?? 0;
     counts.unsubscribed = results[0].results[0]?.unsubscribed ?? 0;
     counts.changed = results[2].meta.changes;
-    counts.deleted_in_resend = results[1].meta.changes + (done ? results[3].meta.changes : 0);
+    counts.deletes_waiting = results[3].meta.changes;
+    counts.restoring = results[1].meta.changes + (done ? results[4].meta.changes : 0);
     // Someone added in Resend by hand becomes a person.
     if (counts.added) {
       const linked = await linkPeople(env.DB, { limit: 400 });
@@ -192,7 +218,21 @@ const SENT = `
     resend_synced_at = CASE WHEN updated_at = (SELECT json_extract(d.value, '$.updatedAt') FROM json_each(?1) d WHERE json_extract(d.value, '$.key') = email_contacts.email_normalized) THEN ?2 ELSE resend_synced_at END
   WHERE email_normalized IN (SELECT json_extract(value, '$.key') FROM json_each(?1))`;
 
-const GONE = "UPDATE email_contacts SET resend_deleted_at = ?2, updated_at = ?2 WHERE email_normalized IN (SELECT value FROM json_each(?1)) AND resend_deleted_at IS NULL";
+// Resend no longer has the contact we tried to update. Its id is let go, and the next
+// push creates it afresh.
+const GONE = "UPDATE email_contacts SET resend_contact_id = NULL, resend_synced_at = NULL, updated_at = ?2 WHERE email_normalized IN (SELECT value FROM json_each(?1))";
+
+// Addresses deleted here that Resend has not been told about yet. An address that is on
+// the list is never among them, whatever `email_removals` says. Nor is a Resend id that
+// a contact on the list holds: that removal is made by address instead.
+const TO_DELETE = `
+  SELECT r.email_normalized,
+    CASE WHEN EXISTS (SELECT 1 FROM email_contacts c WHERE c.resend_contact_id = r.resend_contact_id) THEN NULL ELSE r.resend_contact_id END AS resend_contact_id
+  FROM email_removals r
+  WHERE r.resend_removed_at IS NULL AND NOT EXISTS (SELECT 1 FROM email_contacts c WHERE c.email_normalized = r.email_normalized)
+  ORDER BY r.removed_at, r.email_normalized LIMIT ?1`;
+
+const DELETED = "UPDATE email_removals SET resend_removed_at = ?2 WHERE email_normalized IN (SELECT value FROM json_each(?1)) AND resend_removed_at IS NULL";
 
 export async function resendPush(env: Env, context: RunContext): Promise<Outcome> {
   if (!env.RESEND_API_KEY) return { ok: false, counts: {}, error: "resend: RESEND_API_KEY is not set" };
@@ -201,12 +241,15 @@ export async function resendPush(env: Env, context: RunContext): Promise<Outcome
   const fresh = typeof context.cursor.refusedAt === "string" && context.now - Date.parse(context.cursor.refusedAt) < DAY;
   const refused = fresh && Array.isArray(context.cursor.refused) ? (context.cursor.refused as unknown[]).filter((v): v is string => typeof v === "string") : [];
 
-  const waiting = (await db.prepare(WAITING).bind(JSON.stringify(refused), MAX_PUSH).all<Waiting>()).results;
-  if (waiting.length === 0) return { idle: true, ok: true, counts: {}, nextInMs: PUSH_EVERY };
+  const [found, queued] = await db.batch<Waiting>([db.prepare(WAITING).bind(JSON.stringify(refused), MAX_PUSH), db.prepare(TO_DELETE).bind(MAX_DELETES)]);
+  const waiting = found.results;
+  const toDelete: { email_normalized: string; resend_contact_id: string | null }[] = queued.results;
+  if (waiting.length === 0 && toDelete.length === 0) return { idle: true, ok: true, counts: {}, nextInMs: PUSH_EVERY };
 
-  const counts = { created: 0, updated: 0, unsubscribes_sent: 0, gone: 0, failed: 0 };
+  const counts = { created: 0, updated: 0, unsubscribes_sent: 0, gone: 0, deleted: 0, failed: 0 };
   const sent: { key: string; id: string | null; updatedAt: string }[] = [];
   const gone: string[] = [];
+  const deleted: string[] = [];
   const newlyRefused: string[] = [];
   let limited = false;
   let firstError = "";
@@ -215,9 +258,29 @@ export async function resendPush(env: Env, context: RunContext): Promise<Outcome
     if (calls++) await clock.sleep(PACE_MS);
   };
 
+  // Deletes first: someone deleted here should be out of Resend before anything else.
+  for (const row of toDelete) {
+    try {
+      await pace();
+      const reply = await call("resend delete", `${CONTACTS}/${encodeURIComponent(row.resend_contact_id ?? row.email_normalized)}`, { method: "DELETE", headers: headers(env) });
+      if (reply.status === 429) {
+        limited = true;
+        break;
+      }
+      // Not there counts as deleted. If Resend still has it under another id, the next
+      // pull sees it and queues it again.
+      if (reply.status !== 404) expect("resend delete", reply);
+      deleted.push(row.email_normalized);
+      counts.deleted++;
+    } catch (err) {
+      counts.failed++;
+      firstError ||= safeError(err);
+    }
+  }
+
   let reached = 0;
   for (const row of waiting) {
-    if (calls + 3 > MAX_PUSH_CALLS) break;
+    if (limited || calls + 3 > MAX_PUSH_CALLS) break;
     reached++;
     // `unsubscribed` is only ever sent as true. A subscribed row says nothing about it,
     // so this can never undo an unsubscribe made in Resend since the last pull.
@@ -275,16 +338,17 @@ export async function resendPush(env: Env, context: RunContext): Promise<Outcome
   const statements: Statement[] = [];
   if (sent.length) statements.push(db.prepare(RELEASE).bind(JSON.stringify(sent), now), db.prepare(SENT).bind(JSON.stringify(sent), now));
   if (gone.length) statements.push(db.prepare(GONE).bind(JSON.stringify(gone), now));
+  if (deleted.length) statements.push(db.prepare(DELETED).bind(JSON.stringify(deleted), now));
   if (statements.length) await db.batch(statements);
 
-  const progressed = sent.length + gone.length > 0;
+  const progressed = sent.length + gone.length + deleted.length > 0;
   const allRefused = [...new Set([...refused, ...newlyRefused])].slice(0, 500);
   return {
     ok: counts.failed === 0 && (progressed || !limited),
     counts,
     error: counts.failed ? firstError : limited && !progressed ? "resend push: HTTP 429 rate limited before anything was sent" : undefined,
     cursor: allRefused.length ? { refused: allRefused, refusedAt: fresh ? context.cursor.refusedAt : now } : {},
-    more: progressed && (limited || reached < waiting.length || waiting.length === MAX_PUSH),
+    more: progressed && (limited || reached < waiting.length || waiting.length === MAX_PUSH || toDelete.length === MAX_DELETES),
     nextInMs: PUSH_EVERY,
   };
 }

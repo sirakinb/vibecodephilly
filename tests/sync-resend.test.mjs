@@ -64,7 +64,7 @@ test("pull: unsubscribes, people added in Resend and blank names come into the d
 
   const pulled = await run("resend_pull");
   assert.equal(pulled.ok, true);
-  assert.deepEqual(pulled.counts, { contacts: 3, added: 1, unsubscribed: 1, changed: 3, deleted_in_resend: 0, people_linked: 1, people_created: 1 });
+  assert.deepEqual(pulled.counts, { contacts: 3, added: 1, unsubscribed: 1, changed: 3, restoring: 0, deletes_waiting: 0, people_linked: 1, people_created: 1 });
   assert.deepEqual(list(db), [
     { email_normalized: "dana@example.com", first_name: "Dana", last_name: "O'Brien", unsubscribed: 1, resend_contact_id: "rc-dana", resend_deleted_at: null },
     { email_normalized: "lee@example.com", first_name: "Lee", last_name: null, unsubscribed: 0, resend_contact_id: "rc-lee", resend_deleted_at: null },
@@ -97,7 +97,7 @@ test("an unsubscribe always wins: Resend can never re-subscribe someone the data
   assert.deepEqual(waiting(db), ["dana@example.com"]);
 
   const pushed = await run("resend_push");
-  assert.deepEqual(pushed.counts, { created: 0, updated: 1, unsubscribes_sent: 1, gone: 0, failed: 0 });
+  assert.deepEqual(pushed.counts, { created: 0, updated: 1, unsubscribes_sent: 1, gone: 0, deleted: 0, failed: 0 });
   assert.equal(resend.state.contacts.get("rc-dana").unsubscribed, true);
   assert.deepEqual(waiting(db), []);
 
@@ -152,7 +152,7 @@ test("push: new people go to Resend once, and later changes to a name or an unsu
   assert.deepEqual(waiting(db), ["dana@example.com", "nameless@example.com"]);
 
   const created = await run("resend_push");
-  assert.deepEqual(created.counts, { created: 2, updated: 0, unsubscribes_sent: 0, gone: 0, failed: 0 });
+  assert.deepEqual(created.counts, { created: 2, updated: 0, unsubscribes_sent: 0, gone: 0, deleted: 0, failed: 0 });
   assert.deepEqual(sentBodies(resend), [{ email: "Dana@Example.com", first_name: "Dana", last_name: "O'Brien" }, { email: "nameless@example.com" }]);
   const dana = one(db, "dana@example.com");
   assert.deepEqual([dana.resend_contact_id, dana.resend_synced_at], [resend.byEmail("dana@example.com").id, at(0)]);
@@ -162,7 +162,7 @@ test("push: new people go to Resend once, and later changes to a name or an unsu
   // A corrected name, then an unsubscribe recorded in the database.
   db.exec(`UPDATE email_contacts SET first_name = 'Dána', updated_at = '${at(2)}' WHERE email_normalized = 'dana@example.com'`);
   clock.now = () => NOW + 5 * MINUTE;
-  assert.deepEqual((await run("resend_push")).counts, { created: 0, updated: 1, unsubscribes_sent: 0, gone: 0, failed: 0 });
+  assert.deepEqual((await run("resend_push")).counts, { created: 0, updated: 1, unsubscribes_sent: 0, gone: 0, deleted: 0, failed: 0 });
   assert.equal(resend.byEmail("dana@example.com").first_name, "Dána");
 
   db.exec(`UPDATE email_contacts SET unsubscribed = 1, updated_at = '${at(6)}' WHERE email_normalized = 'dana@example.com'`);
@@ -195,7 +195,7 @@ test("push is bounded and paced: twenty a run, two calls a second, the rest at t
   assert.deepEqual([first.counts.created, first.more, first.calls], [20, true, 20]);
   // A pause before every call but the first.
   assert.deepEqual(pauses, Array(19).fill(550));
-  assert.ok(first.queries <= 6, `queries: ${first.queries}`);
+  assert.ok(first.queries <= 7, `queries: ${first.queries}`);
   const second = await run("resend_push");
   const third = await run("resend_push");
   assert.deepEqual([second.counts.created, second.more, third.counts.created, third.more], [20, true, 5, false]);
@@ -217,17 +217,21 @@ test("push copes with what Resend says back: already there, refused, gone, and t
   hold(db, "fine@example.com", { resend_synced_at: null, updated_at: at(-2) });
 
   const result = await run("resend_push");
-  assert.deepEqual(result.counts, { created: 1, updated: 1, unsubscribes_sent: 0, gone: 1, failed: 1 });
+  assert.deepEqual(result.counts, { created: 1, updated: 1, unsubscribes_sent: 0, gone: 1, deleted: 0, failed: 1 });
   assert.deepEqual([result.ok, result.error], [false, "resend push: HTTP 422 validation_error"]);
   // Found by address and brought up to date, not duplicated.
   assert.deepEqual([one(db, "there@example.com").resend_contact_id, resend.state.contacts.get("rc-there").first_name], ["rc-there", "Thea"]);
-  // Marked as deleted in Resend, and not created again.
-  assert.equal(one(db, "gone@example.com").resend_deleted_at, at(0));
+  // Its old id is let go, and it waits to be put back.
+  assert.deepEqual([one(db, "gone@example.com").resend_contact_id, one(db, "gone@example.com").resend_deleted_at, waiting(db)], [null, null, ["gone@example.com", "refuse@example.com"]]);
   assert.equal(resend.byEmail("gone@example.com"), undefined);
   assert.notEqual(one(db, "fine@example.com").resend_contact_id, null);
 
-  // The refused address is set aside for a day so it cannot hold up everyone else.
+  // The next push puts it back, with its name. The refused address is set aside for a
+  // day so it cannot hold up everyone else.
   clock.now = () => NOW + 2 * MINUTE;
+  assert.deepEqual((await run("resend_push")).counts, { created: 1, updated: 0, unsubscribes_sent: 0, gone: 0, deleted: 0, failed: 0 });
+  assert.equal(resend.byEmail("gone@example.com").first_name, "Gil");
+  clock.now = () => NOW + 4 * MINUTE;
   assert.equal((await run("resend_push")).idle, true);
   clock.now = () => NOW + 25 * 60 * MINUTE;
   const retried = await run("resend_push");
@@ -239,7 +243,7 @@ test("push copes with what Resend says back: already there, refused, gone, and t
   clock.now = () => NOW + 26 * 60 * MINUTE;
   await run("resend_push");
   assert.equal(one(db, "kept@example.com").resend_contact_id, "rc-kept");
-  assert.equal(resend.state.contacts.size, 3);
+  assert.equal(resend.state.contacts.size, 4);
 
   // Too many requests: stop, keep what was done, carry on later.
   for (let i = 0; i < 6; i++) hold(db, `late${i}@example.com`, { resend_synced_at: null, updated_at: at(26 * 60 + i) });
@@ -255,39 +259,40 @@ test("push copes with what Resend says back: already there, refused, gone, and t
   assert.equal((await run("resend_push")).counts.created, 3);
 });
 
-test("a contact deleted in Resend is marked, the person stays, and they are not sent back", async () => {
-  const contacts = Array.from({ length: 10 }, (_, i) => ({ id: `rc-${i}`, email: `person${i}@example.com`, first_name: `P${i}` }));
+test("deleting a contact in Resend deletes nothing here: the contact is put back, unsubscribed if it was", async () => {
+  const contacts = Array.from({ length: 10 }, (_, i) => ({ id: `rc-${i}`, email: `person${i}@example.com`, first_name: `P${i}`, unsubscribed: i === 4 }));
   const { db, resend, run } = setUp(contacts);
-  for (const c of contacts) hold(db, c.email, { resend_contact_id: c.id, first_name: c.first_name });
+  for (const c of contacts) hold(db, c.email, { resend_contact_id: c.id, first_name: c.first_name, unsubscribed: c.unsubscribed ? 1 : 0 });
   await linkPeople(binding(db));
 
   resend.state.contacts.delete("rc-3");
+  resend.state.contacts.delete("rc-4");
   const pulled = await run("resend_pull");
-  assert.equal(pulled.counts.deleted_in_resend, 1);
-  assert.equal(one(db, "person3@example.com").resend_deleted_at, at(0));
-  assert.deepEqual(rows(db, "SELECT email_status FROM contacts WHERE email = 'person3@example.com'"), [{ email_status: "removed" }]);
-  assert.equal(rows(db, "SELECT count(*) AS n FROM people")[0].n, 10);
-  // Not waiting to go back, and a push does not recreate them.
-  assert.equal((await run("resend_push")).idle, true);
-  assert.equal(resend.state.contacts.size, 9);
+  assert.equal(pulled.counts.restoring, 2);
+  // Still here, still the same people, and waiting to go back.
+  assert.deepEqual([rows(db, "SELECT count(*) AS n FROM email_contacts")[0].n, rows(db, "SELECT count(*) AS n FROM people")[0].n], [10, 10]);
+  assert.deepEqual(rows(db, "SELECT email, email_status FROM contacts WHERE email IN ('person3@example.com', 'person4@example.com') ORDER BY 1"), [{ email: "person3@example.com", email_status: "subscribed" }, { email: "person4@example.com", email_status: "unsubscribed" }]);
+  assert.deepEqual(waiting(db), ["person3@example.com", "person4@example.com"]);
 
-  // Resend answers with a nearly empty list. Nobody else is marked.
+  clock.now = () => NOW + 5 * MINUTE;
+  assert.deepEqual((await run("resend_push")).counts, { created: 2, updated: 0, unsubscribes_sent: 1, gone: 0, deleted: 0, failed: 0 });
+  assert.equal(resend.state.contacts.size, 10);
+  // Back as they were: the name, and the unsubscribe of the one who had unsubscribed.
+  assert.deepEqual([resend.byEmail("person3@example.com").first_name, resend.byEmail("person3@example.com").unsubscribed, resend.byEmail("person4@example.com").unsubscribed], ["P3", false, true]);
+  assert.deepEqual([one(db, "person3@example.com").resend_contact_id, waiting(db)], [resend.byEmail("person3@example.com").id, []]);
+  assert.equal(rows(db, "SELECT count(*) AS n FROM email_contacts WHERE resend_deleted_at IS NOT NULL")[0].n, 0);
+
+  // Resend answers with a nearly empty list. Nobody is sent again on the strength of it.
   const saved = new Map(resend.state.contacts);
   for (const id of [...resend.state.contacts.keys()].slice(2)) resend.state.contacts.delete(id);
-  clock.now = () => NOW + 15 * MINUTE;
-  assert.equal((await run("resend_pull")).counts.deleted_in_resend, 0);
-  assert.equal(rows(db, "SELECT count(*) AS n FROM email_contacts WHERE resend_deleted_at IS NOT NULL")[0].n, 1);
-
-  // Added back by hand in Resend, under a new id: no longer marked.
+  clock.now = () => NOW + 20 * MINUTE;
+  assert.equal((await run("resend_pull")).counts.restoring, 0);
+  assert.deepEqual(waiting(db), []);
   for (const [id, c] of saved) resend.state.contacts.set(id, c);
-  resend.add({ id: "rc-3b", email: "person3@example.com" });
-  clock.now = () => NOW + 30 * MINUTE;
-  await run("resend_pull");
-  assert.deepEqual([one(db, "person3@example.com").resend_deleted_at, one(db, "person3@example.com").resend_contact_id], [null, "rc-3b"]);
-  // The new contact has no name in Resend, and the database knows one: it is sent.
-  assert.deepEqual(waiting(db), ["person3@example.com"]);
-  assert.equal((await run("resend_push")).counts.updated, 1);
-  assert.deepEqual([resend.state.contacts.get("rc-3b").first_name, waiting(db)], ["P3", []]);
+
+  // Quiet again: a pull and a push with nothing to do.
+  clock.now = () => NOW + 40 * MINUTE;
+  assert.deepEqual([(await run("resend_pull")).counts.restoring, (await run("resend_push")).idle], [0, true]);
 });
 
 test("pull reads a large audience a bounded amount per run, and only judges deletions on a full read", async () => {
@@ -297,13 +302,13 @@ test("pull reads a large audience a bounded amount per run, and only judges dele
   hold(db, "deleted@example.com", { resend_contact_id: "rc-deleted" });
 
   const first = await run("resend_pull");
-  assert.deepEqual([first.counts.contacts, first.counts.deleted_in_resend, first.more, first.calls], [1200, 0, true, 12]);
+  assert.deepEqual([first.counts.contacts, first.counts.restoring, first.more, first.calls], [1200, 0, true, 12]);
   assert.deepEqual(pauses, Array(11).fill(550));
   assert.ok(first.queries <= 15, `queries: ${first.queries}`);
   assert.equal(rows(db, "SELECT count(*) AS n FROM email_contacts")[0].n, 1201);
 
   const second = await run("resend_pull");
-  assert.deepEqual([second.counts.contacts, second.counts.deleted_in_resend, second.more], [100, 1, false]);
+  assert.deepEqual([second.counts.contacts, second.counts.restoring, second.more], [100, 1, false]);
   // Each run gives at most 400 new contacts a person. The people run does the rest.
   assert.equal(rows(db, "SELECT count(*) AS n FROM email_contacts WHERE person_id IS NOT NULL")[0].n, 800);
   // The second run has linked everyone. It still has more to do: the People list's

@@ -239,16 +239,26 @@ const CONTACT_COLUMNS = "(email_normalized, email, first_name, last_name, unsubs
 
 // Everyone with an email belongs on the email list. These add the addresses that are
 // not on it yet, as subscribed and waiting to go to Resend. An address already on the
-// list is never touched, so nobody is re-subscribed and a contact deleted in Resend is
-// not brought back. With `id`, only that one new row is looked at.
+// list is never touched, so nobody is re-subscribed. An address deleted from the list
+// (table `email_removals`) is not brought back by anything that was already here when
+// it was deleted: only by something newer, such as the person filling in a form again.
+// With `id`, only that one new row is looked at.
 function addContacts(db: Database, now: string, only?: { table: "submissions" | "check_ins"; id: string }): Statement[] {
-  const missing = (alias: string) => `NOT EXISTS (SELECT 1 FROM email_contacts c WHERE c.email_normalized = ${alias}.email_normalized)`;
+  // `latest` is when the newest row of that address arrived.
+  const missing = (alias: string, latest: string) =>
+    `NOT EXISTS (SELECT 1 FROM email_contacts c WHERE c.email_normalized = ${alias}.email_normalized)
+     AND NOT EXISTS (SELECT 1 FROM email_removals r WHERE r.email_normalized = ${alias}.email_normalized AND r.removed_at >= (${latest}))`;
+  const latest = {
+    registrations: "SELECT max(f.first_synced_at) FROM registrations f WHERE f.email_normalized = g.email_normalized",
+    submissions: "SELECT max(f.last_submitted_at) FROM submissions f WHERE f.email_normalized = s.email_normalized",
+    checkIns: "SELECT max(f.checked_in_at) FROM check_ins f WHERE f.email_normalized = k.email_normalized AND f.registration_id IS NULL",
+  };
   const fromRegistrations = db
     .prepare(
       `INSERT INTO email_contacts ${CONTACT_COLUMNS}
        SELECT g.email_normalized, g.email, ${FIRST("g.name")}, ${LAST("g.name")}, 0, g.source, g.person_id, ?1, ?1
        FROM registrations g
-       WHERE g.email_normalized IS NOT NULL AND g.person_id IS NOT NULL AND ${missing("g")}
+       WHERE g.email_normalized IS NOT NULL AND g.person_id IS NOT NULL AND ${missing("g", latest.registrations)}
          AND g.id = (SELECT f.id FROM registrations f WHERE f.email_normalized = g.email_normalized ORDER BY coalesce(f.registered_at, f.first_synced_at), f.id LIMIT 1)
        ON CONFLICT (email_normalized) DO NOTHING`,
     )
@@ -258,7 +268,7 @@ function addContacts(db: Database, now: string, only?: { table: "submissions" | 
       `INSERT INTO email_contacts ${CONTACT_COLUMNS}
        SELECT s.email_normalized, s.email, ${FIRST("s.name")}, ${LAST("s.name")}, 0, 'website', s.person_id, ?1, ?1
        FROM submissions s
-       WHERE s.person_id IS NOT NULL AND ${missing("s")} ${filter}
+       WHERE s.person_id IS NOT NULL AND ${missing("s", latest.submissions)} ${filter}
          AND s.id = (SELECT f.id FROM submissions f WHERE f.email_normalized = s.email_normalized ORDER BY f.submitted_at, f.id LIMIT 1)
        ON CONFLICT (email_normalized) DO NOTHING`,
     );
@@ -268,7 +278,7 @@ function addContacts(db: Database, now: string, only?: { table: "submissions" | 
       `INSERT INTO email_contacts ${CONTACT_COLUMNS}
        SELECT k.email_normalized, k.email, ${FIRST("k.name")}, ${LAST("k.name")}, 0, 'walk_in', k.person_id, ?1, ?1
        FROM check_ins k
-       WHERE k.email_normalized IS NOT NULL AND k.email IS NOT NULL AND k.registration_id IS NULL AND k.person_id IS NOT NULL AND ${missing("k")} ${filter}
+       WHERE k.email_normalized IS NOT NULL AND k.email IS NOT NULL AND k.registration_id IS NULL AND k.person_id IS NOT NULL AND ${missing("k", latest.checkIns)} ${filter}
          AND k.id = (SELECT f.id FROM check_ins f WHERE f.email_normalized = k.email_normalized AND f.registration_id IS NULL ORDER BY f.checked_in_at, f.id LIMIT 1)
        ON CONFLICT (email_normalized) DO NOTHING`,
     );
@@ -309,6 +319,8 @@ export async function linkPeople(db: Database, scope: Scope = {}): Promise<LinkC
 //   people left with nothing (an undone walk-in) are removed, once an hour old
 //   any address not yet on the email list is added
 //   run history older than 30 days is dropped
+//   a delete Resend was told about a week ago is forgotten, unless it holds an
+//   unsubscribe or something of that address is still here
 export async function tidyPeople(db: Database): Promise<{ contacts: number; removed: number }> {
   const now = isoNow();
   const follow = (table: string, column: string) =>
@@ -318,6 +330,7 @@ export async function tidyPeople(db: Database): Promise<{ contacts: number; remo
     );
   const hourAgo = new Date(Date.parse(now) - 60 * 60_000).toISOString();
   const monthAgo = new Date(Date.parse(now) - 30 * 24 * 60 * 60_000).toISOString();
+  const weekAgo = new Date(Date.parse(now) - 7 * 24 * 60 * 60_000).toISOString();
   const contacts = addContacts(db, now);
   const results = await db.batch([
     follow("person_identities", "person_id"),
@@ -331,6 +344,14 @@ export async function tidyPeople(db: Database): Promise<{ contacts: number; remo
       )
       .bind(hourAgo),
     db.prepare("DELETE FROM sync_runs WHERE started_at < ?1").bind(monthAgo),
+    db
+      .prepare(
+        `DELETE FROM email_removals WHERE resend_removed_at < ?1 AND unsubscribed = 0
+           AND NOT EXISTS (SELECT 1 FROM registrations g WHERE g.email_normalized = email_removals.email_normalized)
+           AND NOT EXISTS (SELECT 1 FROM submissions s WHERE s.email_normalized = email_removals.email_normalized)
+           AND NOT EXISTS (SELECT 1 FROM check_ins k WHERE k.email_normalized = email_removals.email_normalized)`,
+      )
+      .bind(weekAgo),
     ...contacts,
   ]);
   const removed = results[1 + TABLES.length].meta.changes;
