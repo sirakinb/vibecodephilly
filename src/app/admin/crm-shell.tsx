@@ -28,6 +28,7 @@ export const SOURCE_NAMES: Record<string, string> = { partiful: "Partiful", even
 const sections = [
   { key: "people", href: "/admin/people", label: "People" },
   { key: "events", href: "/admin", label: "Events" },
+  { key: "forms", href: "/admin/forms", label: "Forms" },
   { key: "activity", href: "/admin/activity", label: "Activity" },
 ] as const;
 

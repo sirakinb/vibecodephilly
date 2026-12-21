@@ -1,0 +1,78 @@
+/* Forms (/admin/forms): what people sent through the website's forms.
+   Its own file, and laid out by the room it is given and not by the width of the
+   screen, so it holds up inside whatever frame the portal puts around it: columns
+   where there is room, one entry stacked under the next where there is not. The same
+   tokens and type as crm.css. No new colours. */
+
+.forms {container-type:inline-size}
+
+/* Which form */
+.forms-tabs {display:flex; flex-wrap:wrap; gap:6px; margin-bottom:18px}
+.forms-tabs a, .forms-button {
+  display:inline-flex; align-items:center; justify-content:center; flex:none; height:34px; padding:0 14px;
+  border:1.5px solid var(--black); border-radius:99px; background:var(--field,#fffefa);
+  font-weight:720; font-size:13px; letter-spacing:-.015em; white-space:nowrap; transition:background .15s;
+}
+.forms-tabs a[aria-current] {background:var(--black); color:var(--paper)}
+@media (hover:hover) {.forms-tabs a:not([aria-current]):hover, .forms-button:hover {background:var(--pink); color:var(--black)}}
+
+/* The list */
+.forms-cols, .forms-row {
+  display:grid; grid-template-columns:minmax(0,1.1fr) 150px minmax(0,2fr) 100px 64px; gap:4px 18px; align-items:start;
+}
+[data-one] > .forms-cols, [data-one] .forms-row {grid-template-columns:minmax(0,1fr) minmax(0,2.2fr) 100px 64px}
+.forms-cols {padding:9px 0; color:var(--muted); font-size:12.5px; font-weight:650; border-bottom:1.5px solid var(--black)}
+.forms-list {list-style:none; margin:0; padding:0}
+.forms-list > li {border-bottom:1px solid var(--line,#11131824); scroll-margin-top:12px}
+.forms-row {padding:11px 0}
+@media (hover:hover) {.forms-row:hover {background:var(--soft,#1113180b)}}
+
+.forms-who {display:grid; gap:2px; min-width:0; font-weight:680; letter-spacing:-.02em}
+.forms-who a {justify-self:start; text-decoration:underline 1px; text-underline-offset:3px; text-decoration-color:#11131850; overflow-wrap:anywhere}
+.forms-who a:hover {text-decoration-color:var(--pink); text-decoration-thickness:2px}
+.forms-who span {color:var(--muted); font-size:12.5px; font-weight:480; letter-spacing:0; overflow-wrap:anywhere}
+.forms-kind {font-weight:560}
+.forms-glance {display:grid; gap:3px; margin:0; min-width:0}
+.forms-glance > div {display:grid; grid-template-columns:92px minmax(0,1fr); gap:10px}
+.forms-glance dt {color:var(--muted); font-size:12.5px; font-weight:520; padding-top:1px}
+.forms-glance dd {
+  margin:0; font-weight:560; overflow-wrap:anywhere;
+  display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; line-clamp:2; overflow:hidden;
+}
+.forms-when {color:var(--muted); font-size:13px; font-weight:560; font-variant-numeric:tabular-nums; white-space:nowrap}
+.forms-when small {display:block; font-size:12px; font-weight:480}
+.forms-open {justify-self:end; height:30px; padding:0 12px; font-size:12.5px}
+.forms-out {text-decoration:underline 1px; text-underline-offset:3px; overflow-wrap:anywhere}
+.forms-out .icon {display:inline-block; width:.95em; height:.95em; margin-left:.3em; vertical-align:-.1em; stroke-width:2.4}
+.forms-out:hover {text-decoration-color:var(--pink); text-decoration-thickness:2px}
+
+/* An entry, opened: every question in the form's order. */
+.forms-list > li[data-open] > .forms-row {background:none}
+.forms-detail {margin:2px 0 18px; padding:4px 0 4px 16px; border-left:3px solid var(--pink)}
+.forms-answers {display:grid; margin:0; max-width:820px}
+.forms-answers > div {display:grid; grid-template-columns:210px minmax(0,1fr); gap:2px 18px; padding:8px 0; border-bottom:1px solid var(--line,#11131824)}
+.forms-answers dt {color:var(--muted); font-size:13px; font-weight:520}
+.forms-answers dd {margin:0; font-weight:560; overflow-wrap:anywhere}
+.forms-answers dd[data-long] {white-space:pre-wrap; font-weight:500}
+.forms-answers dd[data-blank] {color:var(--muted); font-weight:480}
+.forms-answers dd small {display:block; margin-top:4px; color:var(--muted); font-size:12.5px; font-weight:480; white-space:normal}
+.forms-foot {display:flex; flex-wrap:wrap; align-items:center; gap:8px 14px; margin-top:14px; font-weight:520}
+.forms-foot small {color:var(--muted); font-size:12.5px; font-weight:480}
+
+/* Not enough room for columns (a phone, a narrow tablet): each entry is a small stack,
+   with the name and the form on top and the way in at the bottom right. */
+@container (max-width:720px) {
+  .forms-cols {display:none}
+  .forms-list {border-top:1.5px solid var(--black)}
+  .forms-row, [data-one] .forms-row {grid-template-columns:minmax(0,1fr) auto; gap:8px 12px; padding:14px 0}
+  .forms-row:hover {background:none}
+  .forms-kind {justify-self:end; text-align:right; color:var(--muted); font-size:12.5px}
+  [data-one] .forms-who, .forms-glance {grid-column:1 / -1}
+  .forms-glance > div {grid-template-columns:88px minmax(0,1fr)}
+  .forms-when {align-self:center; white-space:normal}
+  .forms-when small {display:inline; margin-left:6px}
+  .forms-tabs a, .forms-button {height:40px; padding:0 15px; font-size:13.5px}
+  .forms-open {height:38px; padding:0 16px; font-size:13px}
+  .forms-detail {padding-left:13px}
+  .forms-answers > div {grid-template-columns:minmax(0,1fr)}
+}

@@ -2,13 +2,14 @@
 // health and the audit trail. Every function takes the signed-in session and refuses
 // anything but the master role before asking the Worker, which checks again against
 // the database (worker/crm-http.ts). Never throws.
-import type { AuditEntry, EventDetail, PersonRecord, PersonSummary } from "../../../worker/crm";
+import type { AuditEntry, EventDetail, PersonRecord, PersonSummary, SubmissionSummary } from "../../../worker/crm";
 import { callWorker, type WorkerOptions, type WorkerReply } from "../door/api";
 import { EVENT_ID, UUID, cleanName } from "../door/rules";
 import { isCheckInMode, type CheckInMode } from "../door/window";
+import { isCut, isKind } from "./forms";
 import type { Session } from "./session";
 
-export type { AuditEntry, EventDetail, PersonRecord, PersonSummary, TimelineEntry } from "../../../worker/crm";
+export type { AuditEntry, EventDetail, PersonRecord, PersonSummary, SubmissionSummary, TimelineEntry } from "../../../worker/crm";
 
 export type CrmRefusal =
   // The login no longer exists or was revoked: sign in again.
@@ -168,3 +169,32 @@ export async function runSync(session: Session, source: string, options: WorkerO
 }
 
 export const listActivity = (session: Session, cursor?: string, options: WorkerOptions = {}) => ask<{ entries: AuditEntry[]; next: string | null }>(session, `/activity${cursor ? `?cursor=${encodeURIComponent(cursor.slice(0, 600))}` : ""}`, options);
+
+export type FormsPage = { submissions: SubmissionSummary[]; next: string | null };
+
+// Website form entries, newest first, a page at a time: every form, or one. They are
+// read from the entries themselves and not from the People list's index, so an entry
+// is here the moment it is stored, before its sender shows up under People.
+export async function listSubmissions(session: Session, page: { kind?: string; cursor?: string; limit?: number } = {}, options: WorkerOptions = {}): Promise<CrmOutcome<FormsPage>> {
+  if (session.role !== "master") return refuse("forbidden");
+  // A form that does not exist has no list. The Worker would answer with every form.
+  if (page.kind && !isKind(page.kind)) return refuse("not_found");
+  const params = new URLSearchParams({ limit: String(Math.min(50, Math.max(1, Math.trunc(page.limit ?? 25) || 25))) });
+  if (page.kind) params.set("kind", page.kind);
+  if (page.cursor) params.set("cursor", page.cursor.slice(0, 600));
+  return ask<FormsPage>(session, `/submissions?${params}`, options);
+}
+
+// The answers of one entry, whole. The list carries only the start of a long answer;
+// the sender's own record carries all of it, so when something was cut it is read from
+// there. Falls back to what the list gave if the record cannot be read.
+export async function wholeAnswers(session: Session, entry: SubmissionSummary, options: WorkerOptions = {}): Promise<SubmissionSummary["answers"]> {
+  if (!entry.personId || !Object.values(entry.answers).some(isCut)) return entry.answers;
+  const record = await loadPerson(session, entry.personId, options);
+  if (!record.ok) return entry.answers;
+  const sent = Date.parse(entry.submittedAt);
+  for (const item of record.data.timeline) {
+    if (item.type === "submission" && item.kind === entry.kind && item.at !== null && Date.parse(item.at) === sent) return item.answers;
+  }
+  return entry.answers;
+}
