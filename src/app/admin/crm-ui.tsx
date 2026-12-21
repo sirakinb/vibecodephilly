@@ -43,9 +43,14 @@ export function PeopleFilters({ values, options }: { values: FilterValues; optio
   }
 
   const filtered = Boolean(values.q || values.status || values.event || values.form || values.tag || values.attended || values.returning);
+  // On a phone everything but the search sits behind one button, which says how many
+  // filters are on. Anything wider shows them all and never sees the button.
+  const [open, setOpen] = useState(false);
+  const on = [values.status, values.event, values.form, values.tag].filter(Boolean).length + Number(values.attended) + Number(values.returning);
   return (
     <form
       className="crm-filters"
+      data-open={open || undefined}
       role="search"
       onSubmit={(e) => {
         e.preventDefault();
@@ -71,6 +76,15 @@ export function PeopleFilters({ values, options }: { values: FilterValues; optio
             }}
           />
         </label>
+        <button type="button" className="crm-filter-toggle" aria-expanded={open} aria-controls="people-filters" onClick={() => setOpen(!open)}>
+          Filters
+          {on > 0 && (
+            <b>
+              {on}
+              <span className="desk-hide"> on</span>
+            </b>
+          )}
+        </button>
         <label className="crm-sort">
           <span>Sort</span>
           <select value={values.sort} onChange={(e) => go({ sort: e.target.value })}>
@@ -81,7 +95,7 @@ export function PeopleFilters({ values, options }: { values: FilterValues; optio
           </select>
         </label>
       </div>
-      <div className="crm-filter-row">
+      <div className="crm-filter-row crm-filter-more" id="people-filters">
         <label>
           <span className="desk-hide">Email list</span>
           <select value={values.status} onChange={(e) => go({ status: e.target.value })}>

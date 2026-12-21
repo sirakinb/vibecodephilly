@@ -7,6 +7,9 @@
 
 .door-page.crm {
   --line:#11131824; --soft:#1113180b; --field:#fffefa;
+  /* The page's gutters. These pages reach the edges of the screen (layout.tsx), so a
+     gutter grows to clear a notch when a phone or tablet is held sideways. */
+  --gut:clamp(18px,3vw,44px); --gut-l:var(--gut); --gut-r:max(var(--gut), env(safe-area-inset-right, 0px));
   display:grid; grid-template-columns:204px minmax(0,1fr); min-height:100vh; min-height:100dvh;
   font-size:14px; line-height:1.45; letter-spacing:-.012em;
 }
@@ -17,7 +20,7 @@
 /* The rail */
 .crm-rail {
   position:sticky; top:0; height:100vh; height:100dvh; display:flex; flex-direction:column;
-  padding:22px 20px 20px;
+  padding:22px 20px 20px max(20px, env(safe-area-inset-left, 0px));
 }
 .crm-logo {width:62px}
 .crm-nav {display:grid; justify-items:start; gap:3px; margin-top:30px}
@@ -29,20 +32,20 @@
 }
 .crm-nav a:hover::after, .crm-nav a[aria-current]::after {transform:scaleX(1) rotate(-3deg)}
 .crm-dot {width:8px; height:8px; margin-left:8px; border-radius:50%; background:var(--pink); border:1.5px solid var(--black)}
-/* The foot of the rail: Settings, then who is signed in. */
-.crm-foot {margin-top:auto; display:grid; gap:16px; justify-items:start}
-.crm-foot .crm-nav {margin-top:0}
-.crm-who {display:grid; gap:10px; justify-items:start; font-size:13px; line-height:1.3}
+/* The sections at the top of the rail and Settings at its foot, then who is signed in. */
+.crm-tabs {flex:1; display:flex; flex-direction:column; min-height:0}
+.crm-nav.crm-nav-foot {margin-top:auto}
+.crm-who {display:grid; gap:10px; justify-items:start; margin-top:16px; font-size:13px; line-height:1.3}
 .crm-who b {display:block; font-weight:730; overflow-wrap:anywhere}
 .crm-who small {color:var(--muted); font-size:12.5px}
 .crm-out {font-weight:700; text-decoration:underline; text-underline-offset:3px}
 
 /* The page */
-.crm-main {min-width:0; padding:26px clamp(18px,3vw,44px) 80px; border-left:1.5px solid var(--black)}
+.crm-main {min-width:0; padding:26px var(--gut-r) 80px var(--gut-l); border-left:1.5px solid var(--black)}
 .crm-main > * {max-width:1280px}
 .crm-alert {
   display:flex; align-items:center; justify-content:space-between; gap:8px 20px; flex-wrap:wrap;
-  max-width:none; margin:-26px calc(-1 * clamp(18px,3vw,44px)) 24px; padding:11px clamp(18px,3vw,44px);
+  max-width:none; margin:-26px calc(-1 * var(--gut-r)) 24px calc(-1 * var(--gut-l)); padding:11px var(--gut-r) 11px var(--gut-l);
   background:var(--pink); border-bottom:var(--rule); font-weight:680; font-size:14.5px;
 }
 .crm-alert a {flex:none; text-decoration:underline; text-underline-offset:3px; font-weight:750}
@@ -97,6 +100,8 @@
 .crm-filters .crm-check:has(:checked) input {accent-color:var(--pink)}
 .crm-sort {display:flex; align-items:center; gap:8px; margin-left:auto; color:var(--muted); font-weight:560; font-size:13px}
 .crm-clear {font-weight:700; font-size:13px; text-decoration:underline; text-underline-offset:3px; padding:8px 4px}
+/* Only a phone folds the filters away (below). */
+.crm-filter-toggle {display:none}
 
 /* Tables */
 .crm-table {width:100%; border-collapse:separate; border-spacing:0; font-variant-numeric:tabular-nums}
@@ -110,7 +115,7 @@
 .crm-table tbody th {font-weight:680; letter-spacing:-.02em}
 .crm-table tbody th a {text-decoration:underline 1px; text-underline-offset:3px; text-decoration-color:#11131850}
 .crm-table tbody th a:hover {text-decoration-color:var(--pink); text-decoration-thickness:2px}
-.crm-table tbody tr:hover > * {background:var(--soft)}
+@media (hover:hover) {.crm-table tbody tr:hover > * {background:var(--soft)}}
 .crm-table .num {text-align:right; padding-right:22px; white-space:nowrap}
 .crm-table small {display:block; margin-top:2px; color:var(--muted); font-size:12.5px; font-weight:480; letter-spacing:0}
 .crm-table .tag {display:inline-block; margin:0 0 0 7px; padding:.2em .6em; font-size:11.5px; vertical-align:1px}
@@ -227,13 +232,15 @@
 /* A tablet held upright, and anything narrower: the rail becomes a bar across the top. */
 @media (max-width:900px) {
   .door-page.crm {grid-template-columns:minmax(0,1fr); grid-template-rows:auto 1fr}
-  .crm-rail {position:static; height:auto; flex-direction:row; align-items:center; gap:8px 20px; flex-wrap:wrap; padding:12px 18px; border-bottom:1.5px solid var(--black)}
+  .door-page.crm {--gut-l:max(var(--gut), env(safe-area-inset-left, 0px))}
+  .crm-rail {position:static; height:auto; flex-direction:row; align-items:center; gap:8px 20px; flex-wrap:wrap; padding:12px max(18px, env(safe-area-inset-right, 0px)) 12px max(18px, env(safe-area-inset-left, 0px)); border-bottom:1.5px solid var(--black)}
   .crm-main {border-left:0}
   .crm-events {table-layout:auto}
   .crm-logo {width:52px}
   .crm-nav {display:flex; gap:18px; margin-top:0}
-  .crm-foot {margin:0 0 0 auto; display:flex; align-items:center; gap:18px}
-  .crm-who {grid-auto-flow:column; align-items:center}
+  .crm-tabs {flex:1 1 auto; flex-direction:row; align-items:center; gap:18px}
+  .crm-nav.crm-nav-foot {margin:0 0 0 auto}
+  .crm-who {grid-auto-flow:column; align-items:center; margin:0 0 0 -2px}
   .crm-who small {display:none}
   .crm-main {padding-top:20px}
   .crm-alert {margin-top:-20px}
@@ -253,4 +260,253 @@
   .crm-pairing, .crm-pair {grid-template-columns:minmax(0,1fr)}
   .crm-choices a {grid-template-columns:minmax(0,1fr)}
   .crm-choices a {gap:2px}
+}
+
+/* Touch: a phone, and an iPad however it is held. (pointer:coarse) is what tells an
+   iPad from a laptop of the same width, which keeps the look above. Everything a finger
+   touches is at least 44px tall, fields are 16px so iOS does not zoom in on them, and
+   nothing waits for a hover. */
+@media (max-width:640px), (pointer:coarse) {
+  .door-page.crm {font-size:15px}
+  .door-page.crm h1, .crm-head p {min-width:0; max-width:100%; overflow-wrap:anywhere}
+  .crm-logo {display:flex; align-items:center; flex:none; min-height:44px}
+  /* A short word in the rail is still a full-sized thing to press. */
+  .crm-nav a {min-height:44px}
+  .crm-nav a::before {content:""; position:absolute; inset:0 -48px 0 -12px}
+  .crm-out {display:flex; align-items:center; flex:none; min-height:44px}
+  .crm-panel {position:static}
+  .crm-alert a {margin-block:-12px; padding-block:12px}
+  .crm .pill.crm-action {height:44px}
+  .crm-back {min-height:44px; margin:-8px 0 2px; font-size:14.5px}
+  .crm-empty .pill {height:44px}
+
+  /* Fields and buttons */
+  .crm input:not([type=checkbox],[type=hidden]), .door-page.crm select, .crm textarea {height:46px; border-radius:10px; font-size:16px}
+  .crm textarea {height:auto; min-height:104px}
+  .door-page.crm select {padding-right:2.3em; background-position:right .85em center; background-size:12px}
+  .crm-button, .crm-run .crm-button {height:44px; padding:0 18px; font-size:14.5px}
+  .crm-link, .crm-careful summary {display:inline-flex; align-items:center; min-height:44px; font-size:14.5px}
+  .crm-props dd .crm-link {display:flex; margin-top:0}
+  .crm-props dd .crm-careful {margin-top:0}
+  .crm-check {gap:10px; min-height:44px; font-size:15px}
+  .crm-check input {flex:none; width:22px; height:22px}
+  .crm-filters .crm-check {height:46px; border-radius:10px}
+  .crm-clear {display:inline-flex; align-items:center; min-height:44px; font-size:14.5px}
+  .crm-pages {gap:10px}
+  .crm-pages > * {height:46px; padding:0 20px; font-size:14.5px}
+  .crm-tags ul {gap:10px 8px; margin-bottom:12px}
+  .crm-tags .tag {padding:.15em .2em .15em .85em; font-size:14px}
+  .crm-tags .tag button {position:relative; padding:9px}
+  .crm-tags .tag button::before {content:""; position:absolute; inset:-8px}
+  .crm-tags .tag .icon {width:12px; height:12px}
+  .crm-careful form, .crm-merge-confirm {gap:14px; padding:16px}
+  .crm-choices a {padding:13px 0}
+  .crm .entry.crm-form input {height:48px; min-width:0}
+  .crm .entry.crm-form input::-webkit-date-and-time-value {text-align:left}
+
+  /* People and Events are laid out as rows of blocks, not table cells (each size
+     arranges them below), and the whole of a person's row opens their record. */
+  .crm-scroll {overflow:visible}
+  .crm-table {min-width:0}
+  .crm-people, .crm-events, :is(.crm-people, .crm-events) :is(tbody, th, td) {display:block}
+  :is(.crm-people, .crm-events) :is(th, td) {min-width:0; padding:0; border:0}
+  :is(.crm-people, .crm-events) td:empty {display:none}
+  .crm-events thead {position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%)}
+  .crm-events tbody {border-top:1.5px solid var(--black)}
+  .crm-people tbody tr {position:relative}
+  .crm-people .crm-row-link::after {content:""; position:absolute; inset:0}
+  .crm-people tbody tr:active {background:var(--soft)}
+  .crm-cell-mail {overflow-wrap:anywhere}
+  .crm-table td[data-label]::before {color:var(--muted); font-size:13px; font-weight:520; letter-spacing:-.012em}
+
+  /* An event: its title, its three counts, guest check-in, then where to go. */
+  .crm-events tr {display:grid; border-bottom:1px solid var(--line)}
+  .crm-events tbody th {font-size:18px; line-height:1.3; overflow-wrap:anywhere}
+  .crm-events tbody th a {display:inline-block; margin-block:-11px; padding-block:11px}
+  .crm-events .num {padding:0; text-align:left; font-size:22px; font-weight:730; letter-spacing:-.035em; line-height:1.15}
+  .crm-events .num::before, .crm-cell-door::before {content:attr(data-label); display:block; margin:0 0 2px}
+  .door-page.crm .crm-switch select {
+    width:100%; height:46px; padding:0 2.3em 0 .8em; border:1px solid #11131880; border-radius:10px; background-color:var(--field);
+    background-position:right .85em center; color:var(--black); font-size:16px; text-decoration:none;
+  }
+  .crm-table .crm-links {display:flex; gap:8px; white-space:normal}
+  .crm-table .crm-links a {
+    display:inline-flex; align-items:center; justify-content:center; height:44px; margin:0; padding:0 6px;
+    border:1.5px solid var(--black); border-radius:99px; background:var(--field); font-weight:720; font-size:14px; text-decoration:none; white-space:nowrap;
+  }
+  .crm-table .crm-links a:first-child {background:var(--black); color:var(--paper)}
+}
+
+/* The two bars. On a phone, and on an iPad held upright, the rail becomes a slim bar at
+   the top (the logo, who is signed in, Log out) and a bar along the bottom with the
+   sections and Settings, where the thumbs already are. That leaves the lists the whole
+   width. An iPad held sideways is wide enough to keep the rail, beside the left thumb. */
+@media (max-width:640px), (pointer:coarse) and (max-width:900px) {
+  html:has(.crm-tabs) {scroll-padding-bottom:calc(76px + env(safe-area-inset-bottom, 0px))}
+  .crm-rail {flex-wrap:nowrap; justify-content:space-between; gap:14px; padding:max(6px, env(safe-area-inset-top, 0px)) var(--gut-r) 6px var(--gut-l)}
+  .crm-who {display:flex; align-items:center; gap:14px; min-width:0; margin:0}
+  .crm-who b {display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; text-align:right}
+  .crm-tabs {
+    position:fixed; inset:auto 0 0; z-index:6; flex:none; flex-direction:row; align-items:stretch; gap:0;
+    padding:0 env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+    background:var(--paper); border-top:1.5px solid var(--black);
+  }
+  .crm-nav {flex:var(--sections,4) 1 0; display:flex; gap:0; margin:0}
+  .crm-nav.crm-nav-foot {flex:1 1 0; margin:0}
+  .crm-nav a {flex:1 1 0; justify-content:center; min-width:0; min-height:56px; padding:0 2px; font-size:14.5px}
+  .crm-nav a::before {content:none}
+  .crm-nav a::after {inset:auto auto 12px 50%; width:46px; margin-left:-23px}
+  /* The dot sits at the corner of the word, so it takes no room from it. */
+  .crm-dot {position:absolute; top:10px; left:calc(50% + 22px); margin:0}
+  .crm-main {padding-bottom:calc(92px + env(safe-area-inset-bottom, 0px))}
+}
+
+/* A phone. Tables become one stacked row per person, event or change, so nothing
+   scrolls sideways, and People keeps its search in view with the other filters behind
+   one button. */
+@media (max-width:640px) {
+  .door-page.crm {--gut:16px}
+  .door-page.crm h1 {font-size:25px}
+  .crm-nav a {font-size:13.5px}
+  .crm-dot {left:calc(50% + 20px)}
+  /* A long email or name with nowhere to break wraps where it must, so nothing is wider than the screen. */
+  .crm-main {padding-top:16px; overflow-wrap:anywhere}
+  .crm-alert {margin-top:-16px; margin-bottom:16px; font-size:14.5px}
+  .crm-head {gap:2px 12px; margin-bottom:14px}
+  .crm-main > section {margin-top:30px}
+  .crm-pages > * {flex:1; justify-content:center}
+
+  /* People: the search stays, and the rest folds behind one button that counts what
+     is switched on. */
+  .crm-filter-row {gap:8px}
+  .crm-search {flex:1 1 0; min-width:0; max-width:none}
+  .crm-filter-toggle {
+    display:inline-flex; align-items:center; gap:8px; flex:none; height:46px; padding:0 16px;
+    border:1.5px solid var(--black); border-radius:99px; background:var(--field); font-weight:720; font-size:15px; letter-spacing:-.015em;
+  }
+  .crm-filter-toggle[aria-expanded=true] {background:var(--black); color:var(--paper)}
+  .crm-filter-toggle b {
+    display:inline-flex; align-items:center; justify-content:center; min-width:22px; height:22px; margin-right:-5px; padding:0 6px;
+    border-radius:99px; background:var(--pink); color:var(--black); font-size:13px; font-weight:750; font-variant-numeric:tabular-nums;
+  }
+  .crm-filters:not([data-open]) .crm-sort, .crm-filters:not([data-open]) .crm-filter-more {display:none}
+  .crm-sort {flex:1 0 100%; margin:0; font-size:14px}
+  .crm-sort select {flex:1; min-width:0}
+  .crm-filter-more {display:grid; grid-template-columns:repeat(2,minmax(0,1fr))}
+  .crm-filter-more > label:not(.crm-check) {grid-column:1 / -1}
+  .door-page.crm .crm-filter-more select {width:100%}
+  .crm-filters .crm-check {justify-content:center}
+  .crm-clear {grid-column:1 / -1; justify-self:start}
+
+  /* Tables, as stacked rows. A cell says what it is where the column name used to. */
+  .crm-table, .crm-table tbody, .crm-table th, .crm-table td {display:block}
+  .crm-table thead {position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%)}
+  .crm-table tbody {border-top:1.5px solid var(--black)}
+  .crm-table tr {display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 16px; padding:13px 0 14px; border-bottom:1px solid var(--line)}
+  .crm-table th, .crm-table td, .crm-table th:last-child, .crm-table td:last-child {min-width:0; padding:0; border:0}
+  .crm-table td:empty {display:none}
+  .crm-table tbody th {flex:1 0 100%; font-size:16.5px; line-height:1.3; overflow-wrap:anywhere}
+  .crm-table .num {padding:0; text-align:left}
+  .crm-table td[data-label]::before {content:attr(data-label); margin-right:.5em}
+  .crm-table small {font-size:13px}
+  .crm-cell-mail {flex:1 0 100%}
+
+  .crm-events tr {display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px 10px; padding:16px 0 20px}
+  .crm-events tbody th, .crm-cell-door, .crm-links {grid-column:1 / -1}
+  .crm-events tbody th {font-size:18px}
+  .crm-events .num::before {margin-right:0}
+  .crm-switch {margin-top:9px}
+  .crm-table .crm-links a {flex:1 1 0}
+
+  /* Sync: a source, and a run */
+  .crm-sync tr, .crm-runs tr {display:grid; grid-template-columns:minmax(0,1fr) auto; gap:3px 12px}
+  .crm-sync tbody th {width:auto}
+  .crm-sync .crm-cell-state, .crm-runs .crm-cell-state {grid-area:1 / 2}
+  .crm-sync td[data-label], .crm-cell-run, .crm-runs .crm-cell-when, .crm-runs .crm-cell-what {grid-column:1 / -1}
+  .crm-cell-run {margin-top:8px}
+  .crm-runs .crm-cell-source {grid-area:1 / 1; font-weight:680; font-size:15.5px; letter-spacing:-.02em}
+  .crm-runs .crm-cell-source small {display:inline; margin:0 0 0 8px}
+  .crm-totals {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .crm-trouble {padding:16px 16px 18px; box-shadow:4px 4px 0 var(--black)}
+
+  /* Activity: what happened first, then who and when, then where it leads. */
+  .crm-activity tr {gap:0 12px; padding-bottom:4px}
+  .crm-activity .crm-cell-what {order:-1; flex:1 0 100%; padding-bottom:3px; font-weight:620; font-size:15.5px; letter-spacing:-.018em}
+  .crm-activity .crm-cell-who {color:var(--muted)}
+  .crm-activity .crm-cell-who small {display:inline; margin:0}
+  .crm-activity .crm-cell-who small::before {content:", "}
+  .crm-activity .crm-cell-when {order:1}
+  .crm-activity .crm-cell-who, .crm-activity .crm-cell-when {padding-bottom:2px}
+  .crm-activity td[data-label] {order:2; flex:1 0 100%}
+  .crm-activity td[data-label] a {display:inline-block; padding-block:11px; font-weight:650}
+  .crm-activity td:not([data-label]):last-of-type {padding-bottom:10px}
+
+  /* A person's record, in one column: who they are, their tags and notes, then their
+     history, and last the two changes that cannot be undone. */
+  .crm-record {gap:30px; margin-top:16px}
+  .crm-panel {display:contents}
+  .crm-record > section {order:1}
+  .crm-panel > section:nth-child(n+4) {order:2}
+
+  /* New event */
+  .entry.crm-form {padding:22px 18px; font-size:15px}
+}
+
+/* An iPad, upright or sideways (and a phone turned on its side). The lists use the
+   width: People keeps its columns, with the email under the name so they all fit, and
+   an event is one row with its counts lined up down the page. The tables that already
+   fit stay tables, with room around anything a finger has to find. */
+@media (pointer:coarse) and (min-width:641px) {
+  .crm-main {overflow-wrap:break-word}
+  .crm-filter-row {gap:10px}
+  .crm-search {max-width:520px}
+  .crm-filter-more > label:not(.crm-check) {max-width:280px}
+  :is(.crm-sync, .crm-runs, .crm-activity) tbody :is(th, td) {padding-block:13px}
+  .crm-activity td a {display:inline-block; margin-block:-12px; padding-block:12px}
+  .crm-activity .crm-cell-who {white-space:nowrap}
+
+  .crm-people thead {display:block}
+  .crm-people tr {display:grid; grid-template-columns:minmax(0,1.6fr) 120px 48px 72px minmax(104px,.8fr) 88px; column-gap:14px; align-items:start}
+  .crm-people thead tr {padding:9px 0; border-bottom:1.5px solid var(--black)}
+  .crm-people thead th {position:static; padding:0; border:0}
+  .crm-people thead th:nth-child(2) {display:none}
+  .crm-people tbody tr {min-height:58px; padding:11px 0 12px; border-bottom:1px solid var(--line)}
+  .crm-people tr > :nth-child(1) {grid-area:1 / 1}
+  .crm-people .crm-cell-mail {grid-area:2 / 1; margin-top:1px; font-size:14px}
+  .crm-people tr > :nth-child(n+3) {grid-row:1 / span 2}
+  .crm-people tr > :nth-child(3) {grid-column:2}
+  .crm-people tr > :nth-child(4) {grid-column:3}
+  .crm-people tr > :nth-child(5) {grid-column:4}
+  .crm-people tr > :nth-child(6) {grid-column:5}
+  .crm-people tr > :nth-child(7) {grid-column:6}
+  .crm-people tbody th {font-size:15.5px; overflow-wrap:anywhere}
+  .crm-people .num {padding:0; text-align:right}
+  .crm-people td[data-label]::before {content:none}
+
+  .crm-events tr {grid-template-columns:minmax(0,1fr) repeat(3,92px); gap:12px 18px; padding:16px 0 18px}
+  .crm-events tbody th {grid-area:1 / 1}
+  .crm-events .crm-cell-door {grid-area:2 / 1; display:grid; grid-template-columns:minmax(0,1fr) minmax(0,220px); align-items:center; gap:0 14px}
+  .crm-cell-door::before {grid-column:1 / -1}
+  .crm-switch {margin:0}
+  .crm-table .crm-links {grid-area:2 / 2 / auto / -1; justify-content:flex-end; align-self:end}
+  .crm-table .crm-links a {padding:0 15px}
+}
+
+/* An iPad held upright has no rail, so a person's record has the width for two columns
+   above their history: who they are beside their tags and notes. The two changes that
+   cannot be undone come last, side by side. */
+@media (pointer:coarse) and (min-width:641px) and (max-width:900px) {
+  /* Held upright the name and email need every pixel the other columns can spare. */
+  .crm-people tr {grid-template-columns:minmax(0,1fr) 108px 46px 70px 104px 86px; column-gap:12px}
+  .crm-people .crm-status {font-size:14.5px}
+  .crm-people .crm-cell-mail {font-size:13.5px}
+  .crm-record {grid-template-columns:repeat(2,minmax(0,1fr)); gap:30px 34px}
+  .crm-panel {display:contents}
+  .crm-panel > section, .crm-record > section {align-self:start}
+  .crm-panel > section:nth-child(1) {grid-area:1 / 1 / span 2}
+  .crm-panel > section:nth-child(2) {grid-area:1 / 2}
+  .crm-panel > section:nth-child(3) {grid-area:2 / 2}
+  .crm-record > section {grid-area:3 / 1 / auto / -1}
+  .crm-panel > section:nth-child(4) {grid-area:4 / 1}
+  .crm-panel > section:nth-child(5) {grid-area:4 / 2}
 }

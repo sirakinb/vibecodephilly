@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { requireSession } from "@/lib/admin/auth";
 import { syncAlerts, type CrmRefusal, type SyncAlert } from "@/lib/admin/crm";
 import type { Session } from "@/lib/admin/session";
@@ -56,31 +56,35 @@ export async function CrmShell({ session, active, children }: { session: Session
         <Link href="/admin" prefetch={false} className="crm-logo" aria-label="Events">
           <img src="/images/wordmark.png" alt="Vibe Code Philly" width="596" height="336" />
         </Link>
-        {/* Not a <nav>: the site styles that element for its own masthead. */}
-        <div className="crm-nav" role="navigation" aria-label="Portal">
-          {sections.map((section) => (
-            <Link key={section.key} href={section.href} prefetch={false} aria-current={active === section.key ? "page" : undefined}>
-              {section.label}
-            </Link>
-          ))}
-        </div>
-        <div className="crm-foot">
-          <div className="crm-nav" role="navigation" aria-label="Settings">
+        {/* The sections, then Settings. Down the rail on a laptop or an iPad held
+            sideways, and a bar along the bottom of a phone or an iPad held upright, under
+            the thumbs. The bar gives each link the same width, so it is told how many
+            sections there are. */}
+        <div className="crm-tabs" style={{ "--sections": sections.length } as CSSProperties}>
+          {/* Not a <nav>: the site styles that element for its own masthead. */}
+          <div className="crm-nav" role="navigation" aria-label="Portal">
+            {sections.map((section) => (
+              <Link key={section.key} href={section.href} prefetch={false} aria-current={active === section.key ? "page" : undefined}>
+                {section.label}
+              </Link>
+            ))}
+          </div>
+          <div className="crm-nav crm-nav-foot" role="navigation" aria-label="Settings">
             <Link href="/admin/sync" prefetch={false} aria-current={active === "sync" ? "page" : undefined}>
               Settings
               {alerts.length > 0 && <i className="crm-dot" aria-label="needs attention"></i>}
             </Link>
           </div>
-          <form action={logout} className="crm-who">
-            <span>
-              <b>{session.label}</b>
-              <small>Full access</small>
-            </span>
-            <button type="submit" className="crm-out">
-              Log out
-            </button>
-          </form>
         </div>
+        <form action={logout} className="crm-who">
+          <span>
+            <b>{session.label}</b>
+            <small>Full access</small>
+          </span>
+          <button type="submit" className="crm-out">
+            Log out
+          </button>
+        </form>
       </aside>
       <div className="crm-main">
         {first && active !== "sync" && (

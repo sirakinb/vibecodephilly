@@ -46,6 +46,9 @@ export function Live({ eventId, role, initial }: { eventId: string; role: Role; 
   const version = useRef(initial.version);
   const busy = useRef(new Set<string>());
   const lookup = useRef<number | undefined>(undefined);
+  const searchField = useRef<HTMLInputElement>(null);
+  const pinned = useRef<HTMLDivElement>(null);
+  const below = useRef<HTMLParagraphElement>(null);
   const master = role === "master";
   const router = useRouter();
 
@@ -154,6 +157,17 @@ export function Live({ eventId, role, initial }: { eventId: string; role: Role; 
   }
 
   const q = query.trim().toLowerCase();
+  // On a phone or an iPad the count and search stay at the top of the screen. When a
+  // search or a filter shortens the list, the page can settle with the first matches
+  // underneath them, so bring the top of the list back into view. With a mouse there is
+  // no such bar and this does nothing.
+  useEffect(() => {
+    const bar = pinned.current;
+    const first = below.current;
+    if (!bar || !first || getComputedStyle(bar).position !== "sticky") return;
+    const hidden = bar.getBoundingClientRect().bottom - first.getBoundingClientRect().top;
+    if (hidden > 0) window.scrollBy({ top: -hidden, behavior: "instant" });
+  }, [q, arrived, status]);
   const matches = (row: { id: string; name: string; email?: string | null }) =>
     !q || row.name.toLowerCase().includes(q) || Boolean(row.email?.toLowerCase().includes(q)) || (byEmail?.email === q && byEmail.ids.includes(row.id));
   const isIn = (row: GuestRow) => (saving[row.id] ? saving[row.id] === "in" : Boolean(row.checkIn));
@@ -167,59 +181,88 @@ export function Live({ eventId, role, initial }: { eventId: string; role: Role; 
   const knowsRegulars = snapshot.guests.some((g) => g.returning === true) || snapshot.walkIns.some((w) => w.returning === true);
   const { counts } = snapshot;
   const share = counts.expected ? Math.min(100, Math.round((counts.checkedIn / counts.expected) * 100)) : 0;
+  const breakdown = (
+    <>
+      {counts.checkedInGuests} of {snapshot.guests.length} RSVPs checked in. {counts.walkIns === 1 ? "1 walk-in." : `${counts.walkIns} walk-ins.`} Expecting {counts.expectedGuests} going, {counts.expected} with their guests.
+    </>
+  );
 
   return (
     <>
-      <section className="desk-count" aria-label="Arrivals">
-        <p className="desk-big" aria-live="polite">
-          <b>{counts.checkedIn}</b>
-          <span>
-            of {counts.expected} people in
-            <small className="desk-live" data-off={!online || undefined}>
-              <i></i>
-              {online ? "Live" : "Reconnecting"}
-            </small>
-          </span>
-        </p>
-        <div className="desk-bar" role="presentation">
-          <i style={{ width: `${share}%` }}></i>
-        </div>
-        <p className="desk-sub">
-          {counts.checkedInGuests} of {snapshot.guests.length} RSVPs checked in.{" "}
-          {counts.walkIns === 1 ? "1 walk-in." : `${counts.walkIns} walk-ins.`} Expecting {counts.expectedGuests} going, {counts.expected} with their guests.
-        </p>
-      </section>
-
-      <div className="desk-tools">
-        <label className="desk-search">
-          <span className="desk-hide">Search by name or email</span>
-          <input type="search" value={query} onChange={(e) => search(e.target.value)} placeholder="Search by name or email" autoComplete="off" autoCorrect="off" spellCheck={false} enterKeyHint="search" />
-        </label>
-        <div className="desk-filters">
-          <div className="choices" role="group" aria-label="Arrival">
-            {(["all", "out", "in"] as const).map((value) => (
-              <label key={value}>
-                <input type="radio" name="arrived" checked={arrived === value} onChange={() => setArrived(value)} />
-                {value === "all" ? "Everyone" : value === "out" ? "Still to come" : "Checked in"}
-              </label>
-            ))}
+      {/* On a phone or an iPad the count, the search and the filters stay at the top of
+          the screen together as the list scrolls (door.css). With a mouse this wrapper
+          does nothing: the count scrolls away and the search and filters stay. */}
+      <div className="desk-stick" ref={pinned}>
+        <section className="desk-count" aria-label="Arrivals">
+          <p className="desk-big" aria-live="polite">
+            <b>{counts.checkedIn}</b>
+            <span>
+              of {counts.expected} people in
+              <small className="desk-live" data-off={!online || undefined}>
+                <i></i>
+                {online ? "Live" : "Reconnecting"}
+              </small>
+            </span>
+          </p>
+          <div className="desk-bar" role="presentation">
+            <i style={{ width: `${share}%` }}></i>
           </div>
-          <label className="desk-select">
-            <span className="desk-hide">RSVP</span>
-            <select value={status} onChange={(e) => setStatus(e.target.value)}>
-              <option value="any">Any RSVP</option>
-              {statuses.map((s) => (
-                <option key={s} value={s}>
-                  {title(s)}
-                </option>
+          <p className="desk-sub">{breakdown}</p>
+        </section>
+
+        <div className="desk-tools">
+          <div className="desk-search">
+            <label>
+              <span className="desk-hide">Search by name or email</span>
+              <input ref={searchField} type="search" value={query} onChange={(e) => search(e.target.value)} placeholder="Search by name or email" autoComplete="off" autoCorrect="off" spellCheck={false} enterKeyHint="search" />
+            </label>
+            {/* Touch screens only: one tap to empty the box for the next guest, keyboard still up. */}
+            {query && (
+              <button
+                type="button"
+                className="desk-clear"
+                aria-label="Clear the search"
+                onClick={() => {
+                  search("");
+                  searchField.current?.focus();
+                }}
+              >
+                <svg className="icon" aria-hidden="true">
+                  <use href="#close" />
+                </svg>
+              </button>
+            )}
+          </div>
+          <div className="desk-filters">
+            <div className="choices" role="group" aria-label="Arrival">
+              {(["all", "out", "in"] as const).map((value) => (
+                <label key={value}>
+                  <input type="radio" name="arrived" checked={arrived === value} onChange={() => setArrived(value)} />
+                  {value === "all" ? "Everyone" : value === "out" ? "Still to come" : "Checked in"}
+                </label>
               ))}
-            </select>
-          </label>
-          <button type="button" className="pill dark desk-add" onClick={() => setPanel({ kind: "walk-in", id: tapId() })}>
-            Add a walk-in
-          </button>
+            </div>
+            <label className="desk-select">
+              <span className="desk-hide">RSVP</span>
+              <select value={status} onChange={(e) => setStatus(e.target.value)}>
+                <option value="any">Any RSVP</option>
+                {statuses.map((s) => (
+                  <option key={s} value={s}>
+                    {title(s)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button type="button" className="pill dark desk-add" onClick={() => setPanel({ kind: "walk-in", id: tapId() })}>
+              Add a walk-in
+            </button>
+          </div>
         </div>
       </div>
+      {/* The same line as under the count, for a touch screen, where it scrolls with the list. */}
+      <p className="desk-sub desk-sub-below" ref={below}>
+        {breakdown}
+      </p>
 
       {notice && (
         <p className="door-problem desk-notice" role="alert">

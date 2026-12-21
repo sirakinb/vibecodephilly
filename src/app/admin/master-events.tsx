@@ -31,13 +31,17 @@ function Rows({ events }: { events: EventDetail[] }) {
               {event.platforms.length === 0 ? ". Made by hand" : `. From ${event.platforms.map(title).join(" and ")}`}
             </small>
           </th>
-          <td className="num">{event.rsvps}</td>
-          <td className="num">{event.going}</td>
-          <td className="num">
+          <td className="num" data-label="RSVPs">
+            {event.rsvps}
+          </td>
+          <td className="num" data-label="Going">
+            {event.going}
+          </td>
+          <td className="num" data-label="Checked in">
             {event.attended}
             {event.peopleIn > event.attended && <small>{event.peopleIn} with guests</small>}
           </td>
-          <td>
+          <td className="crm-cell-door" data-label="Guest check-in">
             <span className="crm-status" data-status={event.checkIn.open ? "open" : "closed"}>
               {checkInLine(event)}
             </span>

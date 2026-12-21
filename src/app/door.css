@@ -126,7 +126,12 @@ body:has(.door-page) > .skip {display:none}
 .pass-clock {font:650 13px var(--mono); font-variant-numeric:tabular-nums; white-space:nowrap}
 
 /* Admin portal -------------------------------------------------------------------- */
-.desk {min-height:100vh; min-height:100dvh; padding:0 clamp(14px,3.4vw,40px) 72px}
+/* These pages reach the edges of the screen (admin/layout.tsx), so the gutters grow to
+   clear a notch when a phone is held sideways. */
+.desk {
+  --edge-l:max(clamp(14px,3.4vw,40px), env(safe-area-inset-left, 0px)); --edge-r:max(clamp(14px,3.4vw,40px), env(safe-area-inset-right, 0px));
+  min-height:100vh; min-height:100dvh; padding:0 var(--edge-r) calc(72px + env(safe-area-inset-bottom, 0px)) var(--edge-l);
+}
 .desk-top {
   display:flex; align-items:center; justify-content:space-between; gap:16px;
   max-width:1040px; margin:0 auto; padding:14px 0; border-bottom:1.5px solid var(--black);
@@ -182,6 +187,12 @@ body:has(.door-page) > .skip {display:none}
   position:sticky; top:0; z-index:4; display:grid; gap:12px; margin:26px -6px 0; padding:12px 6px;
   background:var(--paper); border-bottom:var(--rule);
 }
+/* A phone or an iPad keeps the count, the search and the filters together at the top
+   (below). With a mouse the wrapper is not there at all. */
+.desk-stick {display:contents}
+.desk-search {position:relative}
+.desk-search label {display:block}
+.desk-clear, .desk-sub-below {display:none}
 .desk-search input {
   display:block; width:100%; padding:.8em 1em; border:var(--rule); border-radius:10px;
   font:500 17px/1.3 "DM Sans",sans-serif; background:#fffefa; color:var(--black); appearance:none;
@@ -258,7 +269,10 @@ button.desk-name {text-decoration:underline 1.5px; text-underline-offset:4px; te
 .desk-history span {display:block; font-size:14px; color:var(--muted)}
 
 /* Printable door sign ------------------------------------------------------------- */
-.sign {min-height:100vh; min-height:100dvh; padding:18px 16px 48px; display:flex; flex-direction:column; align-items:center; gap:22px}
+.sign {
+  min-height:100vh; min-height:100dvh; display:flex; flex-direction:column; align-items:center; gap:22px;
+  padding:max(18px, env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) calc(48px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));
+}
 .sign-tools {display:flex; align-items:center; justify-content:space-between; gap:16px; width:min(100%,560px)}
 .sign-tools .pill {font-size:15px; height:3em; padding:0 1.3em}
 .sign-sheet {
@@ -278,14 +292,124 @@ button.desk-name {text-decoration:underline 1.5px; text-underline-offset:4px; te
 .sign-how {margin-top:20px; max-width:22em; font-size:18px; font-weight:520; line-height:1.45}
 .sign-link {margin-top:14px; font:600 13px/1.5 var(--mono); overflow-wrap:anywhere; color:var(--muted)}
 
+/* Touch: a phone, and an iPad however it is held. (pointer:coarse) is what tells an
+   iPad from a laptop of the same width, which keeps the look above. Everything a finger
+   touches is at least 44px tall, fields are 16px or more so iOS does not zoom in on
+   them, and nothing waits for a hover. */
+@media (max-width:640px), (pointer:coarse) {
+  .desk-logo {display:flex; align-items:center; min-height:44px}
+  .desk-who {min-width:0}
+  .desk-who b {overflow-wrap:anywhere}
+  .desk .pill.desk-out {height:44px}
+  .desk-head .text-link {min-height:44px; margin:-6px 0 4px}
+  .desk-events a {min-height:64px}
+  /* A long name, email or venue with nowhere to break wraps where it must. */
+  .desk-body, .desk-dialog, .sign-sheet {overflow-wrap:anywhere}
+
+  /* The door. The count, the search and the filters stay put while the list moves
+     under them: who is in, and the way to find the next guest, are always on screen. */
+  .desk-stick {
+    position:sticky; top:0; z-index:4; display:grid; align-items:center; gap:8px;
+    background:var(--paper); border-bottom:var(--rule);
+  }
+  .desk-count {min-width:0; margin:0}
+  .desk-big {align-items:center; gap:10px; min-height:44px}
+  .desk-big b {font-size:46px; line-height:.92}
+  .desk-big span {gap:3px; padding:0; font-size:16px; line-height:1.15}
+  .desk-live {font-size:11px}
+  /* The bar runs along the foot of the block. */
+  .desk-bar {position:absolute; inset:auto 0 0; height:9px; margin:0; border-width:1.5px 0 0; border-radius:0}
+  .desk-count .desk-sub {display:none}
+  .desk-sub-below {display:block; margin-top:12px}
+  /* Their children line up in the grid each size sets out below. */
+  .desk-tools, .desk-filters {display:contents}
+  .desk .pill.desk-add {flex:none; height:44px; margin:0}
+  .desk-search {min-width:0}
+  .desk-search input {height:46px; padding:0 .75em}
+  .desk-search input:not(:placeholder-shown) {padding-right:46px}
+  .desk-search input::-webkit-search-cancel-button {display:none}
+  .desk-clear {position:absolute; inset:0 0 0 auto; display:flex; align-items:center; justify-content:center; width:46px}
+  .desk-clear .icon {width:15px; height:15px; stroke-width:2.6}
+  .desk-select select {width:100%; height:46px; padding:0 1.9em 0 .8em; border-radius:10px; font-size:16px; background-position:right .85em center}
+  .desk-filters .choices label {display:flex; align-items:center; justify-content:center; min-height:44px; text-align:center}
+
+  /* The list. Rows off the screen are not drawn until they are needed, so a long
+     list scrolls as easily as a short one. */
+  .desk-row {content-visibility:auto; contain-intrinsic-size:auto 96px}
+  button.desk-name {margin-block:-12px; padding-block:12px; text-align:left}
+  .desk-sign .pill, .desk .pill.desk-small {height:44px}
+  .desk-dialog .close {top:10px; right:10px; width:44px; height:44px}
+  .sign-tools .text-link {min-height:44px}
+}
+
+/* A phone */
 @media (max-width:640px) {
+  .desk-top {gap:12px; padding:max(8px, env(safe-area-inset-top, 0px)) 0 8px}
+  .desk-logo img {width:62px}
+  .desk-who {gap:12px}
   .desk-who small {display:none}
-  .desk-row {align-items:flex-start; padding-left:10px}
+  .desk-body {padding-top:14px}
+
+  /* Walk-in beside the count, the RSVP filter beside the search, and the three arrival
+     filters across the foot. */
+  html:has(.desk-stick) {scroll-padding-top:190px}
+  .desk-stick {
+    --side:122px; grid-template-columns:minmax(0,1fr) var(--side);
+    margin:12px calc(-1 * var(--edge-r)) 0 calc(-1 * var(--edge-l)); padding:max(8px, env(safe-area-inset-top, 0px)) var(--edge-r) 17px var(--edge-l);
+  }
+  .desk-count {grid-area:1 / 1 / auto / -1}
+  .desk-big {margin-right:calc(var(--side) + 8px)}
+  .desk .pill.desk-add {grid-area:1 / 2; width:100%; padding:0; font-size:14.5px}
+  .desk-search {grid-area:2 / 1}
+  .desk-search input {font-size:16px}
+  .desk-select {grid-area:2 / 2}
+  .desk-filters .choices {grid-area:3 / 1 / auto / -1; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px}
+  .desk-filters .choices label {padding:0 .3em}
+
+  .desk-row {align-items:flex-start; padding:14px 4px 14px 10px}
   .desk-act {flex-direction:column; align-items:flex-end; gap:0; padding-top:2px}
-  .desk .pill.desk-add {margin-left:0; flex:1}
   .desk-sign {grid-template-columns:1fr}
   .desk-sign .qr {max-width:240px}
   .desk-facts {gap:14px 16px}
+
+  /* Dialogs sit at the top of the screen, so the keyboard comes up under the fields
+     and not over them. */
+  .desk-dialog {width:min(560px, calc(100vw - 20px)); max-height:calc(100dvh - 24px); margin-top:max(12px, env(safe-area-inset-top, 0px))}
+}
+
+/* An iPad, upright or sideways (and a phone turned on its side). The count, the search
+   and Add a walk-in share one row, the filters the next, and a guest is one line across
+   the width: who they are, what is known about them, and the button. */
+@media (pointer:coarse) and (min-width:641px) {
+  html:has(.desk-stick) {scroll-padding-top:150px}
+  .desk-top {padding-top:max(14px, env(safe-area-inset-top, 0px))}
+  .desk-stick {
+    grid-template-columns:auto minmax(0,1fr) auto; gap:10px 14px;
+    margin:20px -6px 0; padding:max(10px, env(safe-area-inset-top, 0px)) 6px 20px;
+  }
+  .desk-count {grid-area:1 / 1}
+  .desk-big {padding-right:6px}
+  .desk-big b {font-size:52px}
+  .desk-big span {font-size:17px}
+  .desk-search {grid-area:1 / 2}
+  .desk-search input {height:48px}
+  .desk .pill.desk-add {grid-area:1 / 3; height:48px; padding:0 1.5em; font-size:15px}
+  .desk-filters .choices {grid-area:2 / 1 / auto / 3; justify-self:start; gap:8px}
+  .desk-filters .choices label {padding:0 1.15em; font-size:14.5px}
+  .desk-select {grid-area:2 / 3}
+
+  .desk-row {gap:18px; padding:11px 4px 11px 12px; contain-intrinsic-size:auto 74px}
+  .desk-guest {flex:1; grid-template-columns:minmax(0,1fr) auto; column-gap:18px; align-items:center}
+  .desk-name, .desk-mail {grid-column:1}
+  .desk-tags {grid-area:1 / 2 / span 2; justify-self:end; justify-content:flex-end; max-width:340px}
+  .desk-act {justify-content:flex-end; gap:10px; min-width:136px}
+  .desk .pill.desk-check {min-width:136px}
+  .desk-act .door-alt {padding-inline:14px}
+}
+/* Held sideways there is little height, so a dialog sits at the top of the screen and
+   the keyboard comes up under its fields. */
+@media (pointer:coarse) and (min-width:641px) and (max-height:900px) {
+  .desk-dialog {max-height:calc(100dvh - 24px); margin-top:max(12px, env(safe-area-inset-top, 0px))}
 }
 @media (max-width:380px) {
   .pass-main {padding:22px 20px 20px}
@@ -294,6 +418,11 @@ button.desk-name {text-decoration:underline 1.5px; text-underline-offset:4px; te
   .pass-facts {gap:24px}
   .pass-note {font-size:16px}
   .desk .pill.desk-check {padding:0 1.05em; font-size:15px}
+  .desk-stick {--side:112px}
+  .desk .pill.desk-add {font-size:14px}
+  .desk-big span {font-size:15px}
+  .desk-search input {padding-inline:.55em}
+  .desk-select select {padding:0 1.5em 0 .6em; background-position:right .6em center}
 }
 @media print {
   @page {margin:12mm}

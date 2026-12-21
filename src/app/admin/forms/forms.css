@@ -76,3 +76,32 @@
   .forms-detail {padding-left:13px}
   .forms-answers > div {grid-template-columns:minmax(0,1fr)}
 }
+
+/* Touch: a phone, and an iPad however it is held. Whatever the room, anything a finger
+   presses is at least 44px tall, with space between one link and the next. */
+@media (max-width:640px), (pointer:coarse) {
+  .forms-tabs {gap:8px}
+  .forms-tabs a, .forms-button, .forms-open {height:44px; padding:0 18px; font-size:14.5px}
+  .forms-who a {margin-block:-12px; padding-block:12px}
+  .forms-who span, .forms-kind, .forms-glance dt {font-size:13px}
+  .forms-answers > div {padding:12px 0}
+  /* A link out gets a line of its own height to be pressed in, so two links never
+     share a fingertip. */
+  .forms-out {display:inline-block; margin-block:-12px; padding-block:12px}
+  .forms-glance > div:has(.forms-out) {align-items:center; min-height:44px}
+  .forms-glance dd:has(.forms-out) {display:block; overflow:visible}
+}
+
+/* An iPad: room for columns, but not for five of them. The form's name moves under the
+   person's, which gives the email and the answers the width they need. */
+@media (pointer:coarse) {
+  @container (min-width:721px) and (max-width:960px) {
+    .forms-table:not([data-one]) > .forms-cols, .forms-table:not([data-one]) .forms-row {grid-template-columns:minmax(0,1.25fr) minmax(0,2fr) 100px auto}
+    .forms-table:not([data-one]) > .forms-cols span:nth-child(2) {display:none}
+    .forms-table:not([data-one]) .forms-who {grid-area:1 / 1}
+    .forms-table:not([data-one]) .forms-kind {grid-area:2 / 1; color:var(--muted)}
+    .forms-table:not([data-one]) .forms-glance {grid-area:1 / 2 / span 2}
+    .forms-table:not([data-one]) .forms-when {grid-area:1 / 3 / span 2}
+    .forms-table:not([data-one]) .forms-open {grid-area:1 / 4 / span 2}
+  }
+}

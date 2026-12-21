@@ -100,14 +100,18 @@ export default async function Page() {
                   {SOURCE_NAMES[source.source] ?? source.source}
                   <small>{WHAT[source.source]}</small>
                 </th>
-                <td>
+                <td className="crm-cell-state">
                   <span className="crm-status" data-status={source.status}>
                     {source.running ? "Running now" : STATE[source.status]}
                   </span>
                 </td>
-                <td className="crm-quiet">{dateTime(source.lastSuccessAt) || "Never"}</td>
-                <td className="crm-quiet">{dateTime(source.nextDueAt) || "At the next minute"}</td>
-                <td>
+                <td className="crm-quiet" data-label="Last worked">
+                  {dateTime(source.lastSuccessAt) || "Never"}
+                </td>
+                <td className="crm-quiet" data-label="Next look">
+                  {dateTime(source.nextDueAt) || "At the next minute"}
+                </td>
+                <td className="crm-cell-run">
                   <RunSync source={source.source} name={SOURCE_NAMES[source.source] ?? source.source} />
                 </td>
               </tr>
@@ -134,7 +138,7 @@ export default async function Page() {
           <p className="crm-none">No runs yet. A run that finds nothing to do leaves no line here.</p>
         ) : (
           <div className="crm-scroll">
-            <table className="crm-table">
+            <table className="crm-table crm-runs">
               <thead>
                 <tr>
                   <th scope="col">When</th>
@@ -146,17 +150,17 @@ export default async function Page() {
               <tbody>
                 {runs.map((run) => (
                   <tr key={run.id}>
-                    <td className="crm-quiet">{dateTime(run.startedAt)}</td>
-                    <td>
+                    <td className="crm-quiet crm-cell-when">{dateTime(run.startedAt)}</td>
+                    <td className="crm-cell-source">
                       {SOURCE_NAMES[run.source] ?? run.source}
                       {run.startedBy === "manual" && <small>Run by hand</small>}
                     </td>
-                    <td>
+                    <td className="crm-cell-state">
                       <span className="crm-status" data-status={run.ok ? "ok" : "failing"}>
                         {run.ok ? "Worked" : "Failed"}
                       </span>
                     </td>
-                    <td className="crm-quiet">{run.ok ? counts(run) : run.error}</td>
+                    <td className="crm-quiet crm-cell-what">{run.ok ? counts(run) : run.error}</td>
                   </tr>
                 ))}
               </tbody>

@@ -52,7 +52,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
         <p className="crm-none">{filtered ? "Nobody matches. Clear a filter, or search for fewer letters." : "Nobody yet. People appear here when they RSVP, check in, send a form or join the email list."}</p>
       ) : (
         <div className="crm-scroll">
-          <table className="crm-table">
+          <table className="crm-table crm-people">
             <thead>
               <tr>
                 <th scope="col">Name</th>
@@ -81,16 +81,24 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
                       </span>
                     ))}
                   </th>
-                  <td className="crm-quiet">{person.email ?? ""}</td>
+                  <td className="crm-quiet crm-cell-mail">{person.email ?? ""}</td>
                   <td>
                     <span className="crm-status" data-status={person.emailStatus}>
                       {STATUS[person.emailStatus] ?? person.emailStatus}
                     </span>
                   </td>
-                  <td className="num">{person.eventsRsvped || ""}</td>
-                  <td className="num">{person.eventsAttended || ""}</td>
-                  <td className="crm-quiet">{person.submissionKinds.map((kind) => kind.charAt(0).toUpperCase() + kind.slice(1)).join(", ")}</td>
-                  <td className="crm-quiet crm-date">{shortDate(person.lastSeenAt)}</td>
+                  <td className="num" data-label="RSVPs">
+                    {person.eventsRsvped || ""}
+                  </td>
+                  <td className="num" data-label="Checked in">
+                    {person.eventsAttended || ""}
+                  </td>
+                  <td className="crm-quiet" data-label="Website forms">
+                    {person.submissionKinds.map((kind) => kind.charAt(0).toUpperCase() + kind.slice(1)).join(", ")}
+                  </td>
+                  <td className="crm-quiet crm-date" data-label="Last seen">
+                    {shortDate(person.lastSeenAt)}
+                  </td>
                 </tr>
               ))}
             </tbody>

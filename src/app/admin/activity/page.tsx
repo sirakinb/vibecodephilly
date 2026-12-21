@@ -70,7 +70,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
         <p className="crm-none">{cursor ? "Nothing older than that." : "No changes yet. Check-ins by staff, notes, tags and the rest appear here as they happen."}</p>
       ) : (
         <div className="crm-scroll">
-          <table className="crm-table">
+          <table className="crm-table crm-activity">
             <thead>
               <tr>
                 <th scope="col">When</th>
@@ -83,20 +83,20 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
             <tbody>
               {entries.map((entry) => (
                 <tr key={entry.id}>
-                  <td className="crm-quiet">{dateTime(entry.at)}</td>
-                  <td>
+                  <td className="crm-quiet crm-cell-when">{dateTime(entry.at)}</td>
+                  <td className="crm-cell-who">
                     {entry.by}
                     <small>{entry.via === "mcp" ? "AI tool" : "Portal"}</small>
                   </td>
-                  <td>{what(entry)}</td>
-                  <td>
+                  <td className="crm-cell-what">{what(entry)}</td>
+                  <td data-label="Person">
                     {entry.personId && (
                       <Link href={`/admin/people/${entry.personId}`} prefetch={false}>
                         {entry.personName || "Open the record"}
                       </Link>
                     )}
                   </td>
-                  <td>
+                  <td data-label="Event">
                     {entry.eventId && (
                       <Link href={`/admin/events/${entry.eventId}`} prefetch={false}>
                         {entry.eventId}
