@@ -1,15 +1,18 @@
-// The submissions Worker. It is the only thing that writes to the D1 database, through
-// the `DB` binding in wrangler.jsonc. The website calls it from
-// src/lib/submissions/store.ts with a shared secret; nothing else may.
+// The submissions Worker. It is the only thing that touches the D1 database, through
+// the `DB` binding in wrangler.jsonc. The website calls it from its server code
+// (src/lib/submissions/store.ts, src/lib/door/api.ts) with a shared secret; nothing
+// else may, and a browser never reaches it directly.
 //
 //   POST /submissions   store one validated submission
 //   GET  /health        confirm the binding and schema are in place (no writes)
+//   /door/...           guest check-in at the door (worker/door.ts)
+//   /admin/...          the admin portal (worker/admin.ts)
 import { PAYLOAD_VERSION, checkSubmission } from "../src/lib/submissions/schema";
+import { admin } from "./admin";
+import { door } from "./door";
+import { hex, reply, sameSecret, sha256, type Env } from "./http";
 
-// The parts of the D1 binding used here, so this file needs no Cloudflare type package.
-type Database = { prepare(sql: string): { bind(...values: string[]): { first<T>(): Promise<T | null> } } };
-
-export type Env = { DB: Database; SUBMISSIONS_TOKEN?: string };
+export type { Env } from "./http";
 
 const MAX_BODY = 32_000;
 
@@ -23,20 +26,6 @@ RETURNING id`;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
-
-const reply = (status: number, body: object) =>
-  new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
-
-const sha256 = async (text: string) => new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)));
-const hex = (bytes: Uint8Array) => Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
-
-// Compares digests, so the time taken says nothing about where two secrets differ.
-async function sameSecret(a: string, b: string) {
-  const [x, y] = await Promise.all([sha256(a), sha256(b)]);
-  let diff = 0;
-  for (let i = 0; i < x.length; i++) diff |= x[i] ^ y[i];
-  return diff === 0;
-}
 
 async function store(request: Request, env: Env): Promise<Response> {
   const raw = await request.text();
@@ -70,7 +59,9 @@ async function store(request: Request, env: Env): Promise<Response> {
 const worker = {
   async fetch(request: Request, env: Env): Promise<Response> {
     const { pathname } = new URL(request.url);
-    if (pathname !== "/submissions" && pathname !== "/health") return reply(404, { ok: false, error: "not found" });
+    const [area, ...parts] = pathname.slice(1).split("/");
+    const known = pathname === "/submissions" || pathname === "/health" || ((area === "door" || area === "admin") && parts.length > 0 && parts.every(Boolean));
+    if (!known) return reply(404, { ok: false, error: "not found" });
 
     // Fail closed: without a configured secret nothing is accepted.
     if (!env.SUBMISSIONS_TOKEN) return reply(503, { ok: false, error: "not configured" });
@@ -78,6 +69,8 @@ const worker = {
     if (!(await sameSecret(given, env.SUBMISSIONS_TOKEN))) return reply(401, { ok: false, error: "unauthorized" });
 
     try {
+      if (area === "door") return await door(request, env, parts);
+      if (area === "admin") return await admin(request, env, parts);
       if (pathname === "/health") {
         if (request.method !== "GET") return reply(405, { ok: false, error: "method not allowed" });
         const row = await env.DB.prepare("SELECT count(*) AS kinds FROM submission_kinds").bind().first<{ kinds: number }>();
@@ -86,7 +79,7 @@ const worker = {
       if (request.method !== "POST") return reply(405, { ok: false, error: "method not allowed" });
       return await store(request, env);
     } catch (err) {
-      // No answers in the log, only what went wrong.
+      // No answers or guest details in the log, only what went wrong.
       console.error("[submissions] database error:", err instanceof Error ? err.message : "unknown");
       return reply(500, { ok: false, error: "database error" });
     }

@@ -1,0 +1,287 @@
+/* Guest check-in (/checkin) and the admin portal (/admin).
+   Built from the site's own pieces in globals.css and pages.css: the paper, black and
+   pink tokens, the .entry card, .pill buttons, .label and .choices. Nothing here is a
+   new visual language; it only arranges those pieces for a phone at the door and a
+   tablet in a host's hand. */
+
+/* These pages run without the site's navigation and footer. */
+body:has(.door-page) > .masthead,
+body:has(.door-page) > footer,
+body:has(.door-page) > .skip {display:none}
+
+.door-page {--muted:#595963; --ink-pink:#b7174a; letter-spacing:-.015em}
+.door-page h1, .door-page h2, .door-page h3 {
+  font:730 clamp(25px,6.6vw,32px)/1.14 "DM Sans",Arial,sans-serif; letter-spacing:-.04em;
+  text-transform:none; text-wrap:balance; width:auto; margin:0;
+}
+.door-page h2 {font-size:clamp(21px,5.4vw,26px)}
+.door-page h3 {font-size:17px; letter-spacing:-.025em}
+.door-page select {
+  display:block; width:100%; padding:.85em 2.4em .85em 1em; border:1.5px solid #11131888; border-radius:8px;
+  font:450 16px/1.35 "DM Sans",sans-serif; color:var(--black); margin-top:.55em; appearance:none;
+  background:#fffefa url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5 6 6.5l5-5' fill='none' stroke='%23111318' stroke-width='2'/%3E%3C/svg%3E") no-repeat right 1em center / 12px;
+}
+.door-page select:focus-visible, .door-page input:focus-visible {outline:2px solid var(--black); outline-offset:2px}
+.door-page button:disabled {opacity:.6; cursor:default}
+.door-lede {font-weight:500; font-size:17px; line-height:1.45; color:#2c2d35}
+.door-go {width:100%; height:3.3em; font-size:18px}
+.door-alt {
+  justify-self:center; padding:10px 8px; min-height:44px; font-weight:700; font-size:15px;
+  text-decoration:underline; text-underline-offset:3px;
+}
+.door-problem {
+  border-left:4px solid var(--pink); padding:2px 0 2px 12px; font-weight:600; font-size:15px; line-height:1.45;
+}
+
+/* Guest check-in ------------------------------------------------------------------ */
+.door {
+  position:relative; isolation:isolate; overflow:hidden; min-height:100vh; min-height:100dvh;
+  display:flex; flex-direction:column; align-items:center;
+  padding:clamp(18px,5vw,36px) 16px 56px;
+}
+/* The whole screen turns pink once someone is in. A host can read it from the door. */
+.door::before {
+  content:""; position:absolute; inset:0; z-index:-1; background:var(--pink);
+  transform:scaleY(0); transform-origin:50% 100%; transition:transform .5s cubic-bezier(.2,.8,.2,1);
+}
+.door:has(.pass)::before {transform:none}
+.door-top {margin-bottom:clamp(20px,6vw,38px)}
+.door-top img {width:78px}
+.door-card {width:min(100%,440px)}
+.door-step {display:grid; grid-template-columns:minmax(0,1fr); gap:20px; animation:door-step .3s cubic-bezier(.2,.8,.2,1) both}
+@keyframes door-step {from {opacity:0; transform:translateX(16px)}}
+.door-event .label {color:var(--ink-pink); margin-bottom:12px}
+.door-when {margin-top:10px; font-weight:520; font-size:16px; line-height:1.45; color:var(--muted)}
+
+/* The pass */
+.pass {
+  position:relative; width:min(100%,420px); background:var(--paper); border:var(--rule); border-radius:18px;
+  box-shadow:7px 7px 0 var(--black);
+  animation:pass-in .6s cubic-bezier(.2,.9,.25,1.12) .1s both;
+}
+@keyframes pass-in {from {opacity:0; transform:translateY(60px) rotate(-3deg)}}
+.pass-main {position:relative; padding:24px 24px 26px; animation:pass-thump .26s ease-out .86s both}
+@keyframes pass-thump {35% {transform:translateY(3px)}}
+.pass .label {color:var(--ink-pink)}
+.door-page .pass-name {
+  font:400 clamp(60px,19vw,86px)/.96 var(--display); text-transform:uppercase; letter-spacing:-.018em;
+  margin-top:.2em; overflow-wrap:anywhere; filter:url(#ink);
+}
+.door-page .pass-name[data-long] {font-size:clamp(40px,12vw,58px)}
+.pass-event {margin-top:12px; font-weight:730; font-size:20px; line-height:1.2; letter-spacing:-.035em}
+.pass-facts {display:flex; gap:28px; margin:18px 0 0}
+.pass-facts dt, .desk-facts dt {font:650 11px/1.4 var(--mono); letter-spacing:.085em; text-transform:uppercase; color:var(--muted)}
+.pass-facts dd {margin:3px 0 0; font-weight:730; font-size:18px; letter-spacing:-.03em}
+.pass-note {margin-top:18px; max-width:11.5em; font-weight:520; font-size:16px; line-height:1.4}
+.pass-stamp {
+  position:absolute; right:16px; bottom:16px; width:112px; height:112px; color:var(--pink);
+  transform:rotate(-12deg); mix-blend-mode:multiply;
+  animation:pass-stamp .2s cubic-bezier(.55,0,.9,.45) .68s both;
+}
+@keyframes pass-stamp {from {opacity:0; transform:rotate(-26deg) scale(2.5)}}
+.pass-stamp circle {fill:none; stroke:currentColor; stroke-width:3}
+.pass-stamp circle + circle {stroke-width:1.6}
+.pass-stamp .stamp-ring {font:800 10.5px var(--mono); fill:currentColor; letter-spacing:.04em}
+.pass-stamp .stamp-month {font:400 15px var(--display); fill:currentColor; text-transform:uppercase; letter-spacing:.06em}
+.pass-stamp .stamp-day {font:400 23px var(--display); fill:currentColor}
+.pass-stamp .stamp-tick {fill:none; stroke:currentColor; stroke-width:6; stroke-linecap:round; stroke-linejoin:round}
+/* Focus moves to the pass so a screen reader announces it; it is not a control. */
+.door .pass:focus, .door .pass:focus-visible {outline:0}
+.pass .tiny-heart {width:15px; z-index:3}
+/* Pink shows on the card, black on the pink beyond it. */
+.pass .tiny-heart:nth-of-type(odd) {background:var(--black)}
+/* The tear line, with a notch bitten out of each side. */
+.pass-tear {position:relative; margin:0 16px; border-top:2px dashed var(--black)}
+.pass-tear::before, .pass-tear::after {
+  content:""; position:absolute; top:-13px; width:24px; height:24px; border-radius:50%;
+  background:var(--pink); border:var(--rule);
+}
+.pass-tear::before {left:-30px; clip-path:inset(-2px -2px -2px 50%)}
+.pass-tear::after {right:-30px; clip-path:inset(-2px 50% -2px -2px)}
+.pass-foot {
+  display:flex; justify-content:space-between; align-items:center; gap:12px;
+  padding:15px 24px 17px; font-weight:680; font-size:14px;
+}
+.pass-clock {font:650 13px var(--mono); font-variant-numeric:tabular-nums; white-space:nowrap}
+.door-birthday {margin-top:30px; gap:18px; animation:door-step .4s ease-out 1.3s both}
+.door-date {display:grid; grid-template-columns:1.5fr 1fr; gap:12px}
+.door-choice {display:flex; align-items:center; gap:18px}
+.door-choice .pill {font-size:16px}
+
+/* Admin portal -------------------------------------------------------------------- */
+.desk {min-height:100vh; min-height:100dvh; padding:0 clamp(14px,3.4vw,40px) 72px}
+.desk-top {
+  display:flex; align-items:center; justify-content:space-between; gap:16px;
+  max-width:1040px; margin:0 auto; padding:14px 0; border-bottom:1.5px solid var(--black);
+}
+.desk-logo img {width:70px}
+.desk-who {display:flex; align-items:center; gap:14px; font-size:14px; line-height:1.25; text-align:right}
+.desk-who b {display:block; font-weight:730}
+.desk-who small {color:var(--muted); font-size:13px}
+.desk .pill.desk-out, .desk .pill.desk-small {font-size:14px; height:2.75em; padding:0 1.15em}
+.desk-body {max-width:1040px; margin:0 auto; padding-top:clamp(22px,4vw,40px)}
+.desk-narrow {max-width:440px; margin:clamp(28px,8vw,72px) auto 0}
+.desk-narrow .entry {gap:20px}
+.desk-aside {margin-top:22px; text-align:center; font-size:15px; font-weight:520}
+.desk-aside a {font-weight:730; text-decoration:underline; text-underline-offset:3px}
+.desk-note {max-width:480px; margin:clamp(28px,8vw,72px) auto 0; justify-items:start}
+.desk-note p {font-weight:500; line-height:1.5}
+.desk-empty {padding:28px 0; font-weight:520; color:var(--muted); line-height:1.5}
+.desk-hide {position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap}
+
+/* Events list */
+.desk-events {list-style:none; padding:0; margin:18px 0 0}
+.desk-events a {
+  display:flex; align-items:center; justify-content:space-between; gap:16px;
+  padding:18px 0; border-top:var(--rule); transition:padding .2s, background .2s;
+}
+.desk-events li:last-child a {border-bottom:var(--rule)}
+.desk-events strong {display:block; font-size:clamp(19px,2.4vw,24px); font-weight:730; letter-spacing:-.035em; line-height:1.2}
+.desk-events small {display:block; margin-top:4px; font-size:14px; font-weight:500; color:var(--muted)}
+.desk-tally {flex:none; font-size:15px; font-weight:560; white-space:nowrap}
+.desk-tally b {font-weight:800; font-size:1.25em}
+@media (hover:hover) {.desk-events a:hover {padding-inline:.6em; background:var(--pink)}}
+
+/* One event */
+.desk-head .text-link {font-size:14px; margin-bottom:14px}
+.desk-head p {margin-top:6px; font-weight:520; color:var(--muted)}
+.desk-count {margin-top:clamp(20px,3vw,30px)}
+.desk-big {display:flex; align-items:flex-end; gap:14px}
+.desk-big b {font:400 clamp(68px,15vw,112px)/.86 var(--display); letter-spacing:-.02em; font-variant-numeric:tabular-nums}
+.desk-big span {display:grid; gap:6px; padding-bottom:6px; font-size:clamp(17px,2.2vw,21px); font-weight:650; letter-spacing:-.03em}
+.desk-live {display:flex; align-items:center; gap:7px; font:650 12px var(--mono); letter-spacing:.085em; text-transform:uppercase; color:var(--muted)}
+.desk-live i {width:8px; height:8px; border-radius:50%; background:var(--pink); animation:desk-beat 2s ease-in-out infinite}
+.desk-live[data-off] i {background:#8d8d94; animation:none}
+@keyframes desk-beat {50% {opacity:.25}}
+.desk-bar {height:14px; margin-top:16px; border:var(--rule); border-radius:99px; background:#fffefa; overflow:hidden}
+.desk-bar i {display:block; height:100%; background:var(--pink); border-right:var(--rule); transition:width .5s cubic-bezier(.2,.8,.2,1)}
+.desk-bar i[style*="width: 0%"] {border:0}
+.desk-sub {margin-top:10px; font-size:14px; font-weight:520; color:var(--muted); line-height:1.5}
+
+.desk-tools {
+  position:sticky; top:0; z-index:4; display:grid; gap:12px; margin:26px -6px 0; padding:12px 6px;
+  background:var(--paper); border-bottom:var(--rule);
+}
+.desk-search input {
+  display:block; width:100%; padding:.8em 1em; border:var(--rule); border-radius:10px;
+  font:500 17px/1.3 "DM Sans",sans-serif; background:#fffefa; color:var(--black); appearance:none;
+}
+.desk-search input::placeholder {color:#717178}
+.desk-filters {display:flex; flex-wrap:wrap; align-items:center; gap:10px}
+.desk-filters .choices {margin:0; gap:7px}
+.desk-filters .choices label {padding:.72em 1em; font-size:14px; font-weight:620}
+.desk-filters .choices label:has(:checked)::before {content:none}
+.desk-select select {margin:0; width:auto; padding:.62em 2.2em .62em 1em; border-radius:99px; border:1px solid #11131880; font-size:14px; font-weight:620; background-color:transparent}
+.desk .pill.desk-add {margin-left:auto; font-size:15px; height:2.8em; padding:0 1.25em}
+.desk-notice {margin-top:14px}
+
+.desk-list {list-style:none; padding:0; margin:0}
+.desk-row {
+  display:flex; align-items:center; justify-content:space-between; gap:14px;
+  padding:14px 0 14px 12px; border-bottom:1px solid #11131840; border-left:5px solid transparent;
+}
+.desk-row[data-in] {border-left-color:var(--black); background:#11131809}
+.desk-guest {display:grid; gap:6px; min-width:0; justify-items:start}
+.desk-name {font-size:clamp(17px,2.2vw,20px); font-weight:730; letter-spacing:-.03em; line-height:1.2; overflow-wrap:anywhere}
+button.desk-name {text-decoration:underline 1.5px; text-underline-offset:4px; text-decoration-color:#11131855}
+.desk-mail {font-size:14px; font-weight:480; color:var(--muted); overflow-wrap:anywhere}
+.desk-tags {display:flex; flex-wrap:wrap; align-items:center; gap:6px}
+.tag {
+  padding:.32em .7em; border:1px solid #11131880; border-radius:99px;
+  font-size:12.5px; font-weight:650; letter-spacing:-.005em; line-height:1.2; white-space:nowrap;
+}
+/* A first-timer gets the site's pink dot: enough to prompt a warmer hello. */
+.tag[data-new]::before {content:""; display:inline-block; width:.6em; height:.6em; margin-right:.45em; border-radius:50%; background:var(--pink)}
+.tag[data-status=maybe], .tag[data-status=interested], .tag[data-status=invited], .tag[data-status=waitlist], .tag[data-status=unknown] {border-style:dashed}
+/* Said no, or cancelled, and came anyway: worth a host's second look. */
+.tag[data-status=declined], .tag[data-status=cancelled] {background:var(--black); color:var(--paper); border-color:var(--black)}
+.tag[data-status=walk-in] {background:var(--black); color:var(--paper); border-color:var(--black)}
+.desk-from {font-size:13px; font-weight:500; color:var(--muted)}
+.desk-act {display:flex; align-items:center; gap:6px; flex:none}
+/* Quiet until touched, so a long list is not a wall of pink. */
+.desk .pill.desk-check {font-size:16px; height:3em; padding:0 1.3em; background:#fffefa; box-shadow:3px 3px 0 var(--black)}
+.desk .pill.desk-check:active {background:var(--pink); box-shadow:none; transform:translate(3px,3px)}
+@media (hover:hover) {.desk .pill.desk-check:hover {background:var(--pink)}}
+.desk-in {font-size:14px; font-weight:700; white-space:nowrap}
+.desk-act .door-alt {padding-inline:10px}
+
+/* Door sign block */
+.desk-sign {
+  display:grid; grid-template-columns:minmax(0,1fr) minmax(150px,220px); gap:clamp(20px,4vw,48px); align-items:center;
+  margin-top:clamp(40px,6vw,64px); padding:clamp(20px,3.4vw,34px); background:var(--pink); border:var(--rule); border-radius:18px;
+}
+.desk-sign p {margin-top:8px; font-weight:520; line-height:1.5}
+.desk-link {font:600 14px/1.5 var(--mono); overflow-wrap:anywhere}
+.desk-sign-actions {display:flex; flex-wrap:wrap; gap:10px; margin-top:18px}
+.desk-sign .pill {font-size:15px; height:2.9em; padding:0 1.3em}
+.desk-sign .pill.desk-small {background:var(--paper)}
+.qr {display:block; width:100%; height:auto; border:var(--rule); border-radius:10px; background:#fff}
+
+/* Dialogs (walk-in, guest details) */
+.desk-dialog {width:min(560px,94vw)}
+.desk-dialog h2, .desk-dialog h3 {font-family:"DM Sans",Arial,sans-serif; text-transform:none; width:auto}
+.desk-dialog h2 {font-size:24px; font-weight:730; letter-spacing:-.04em; line-height:1.15; padding-right:52px}
+.desk-dialog h3 {font-size:16px; font-weight:730; letter-spacing:-.025em; margin-top:26px; padding-top:18px; border-top:1px solid #11131855}
+.desk-form.entry {border:0; box-shadow:none; border-radius:0; gap:20px; padding:clamp(22px,5vw,34px)}
+.desk-form small {font-weight:480; font-size:13px; color:var(--muted); margin-left:.42em}
+.desk-stepper {display:flex; align-items:center; gap:16px; margin-top:10px}
+.desk-stepper .circle {font-size:20px; font-weight:600; line-height:1}
+.desk-stepper output {min-width:1.6em; text-align:center; font-size:22px; font-weight:730; font-variant-numeric:tabular-nums}
+.desk-person {padding:clamp(22px,5vw,34px); font-weight:500; line-height:1.5}
+.desk-person > p {margin-top:8px}
+.desk-facts {display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px 20px; margin:20px 0 0}
+.desk-facts dd, .desk-answers dd {margin:3px 0 0; font-weight:680; letter-spacing:-.02em}
+.desk-answers {display:grid; gap:14px; margin:12px 0 0}
+.desk-answers dt {font-size:14px; color:var(--muted)}
+.desk-history {list-style:none; padding:0; margin:12px 0 0; display:grid; gap:14px}
+.desk-history strong {display:block; font-weight:700; letter-spacing:-.02em}
+.desk-history span {display:block; font-size:14px; color:var(--muted)}
+
+/* Printable door sign ------------------------------------------------------------- */
+.sign {min-height:100vh; min-height:100dvh; padding:18px 16px 48px; display:flex; flex-direction:column; align-items:center; gap:22px}
+.sign-tools {display:flex; align-items:center; justify-content:space-between; gap:16px; width:min(100%,560px)}
+.sign-tools .pill {font-size:15px; height:3em; padding:0 1.3em}
+.sign-sheet {
+  width:min(100%,560px); padding:clamp(28px,7vw,56px) clamp(22px,6vw,52px); text-align:center;
+  background:#fff; border:var(--rule); border-radius:18px; box-shadow:7px 7px 0 var(--black);
+  display:flex; flex-direction:column; align-items:center;
+}
+.sign-logo {width:96px}
+.sign-event {margin-top:20px; font-size:22px; font-weight:730; letter-spacing:-.035em; line-height:1.2}
+.sign-when {margin-top:4px; font-weight:520; color:var(--muted)}
+/* A sign is read from across a room, so this one headline keeps the display face. */
+.door-page.sign h1 {
+  font:400 clamp(44px,12vw,76px)/1 var(--display); text-transform:uppercase; letter-spacing:-.018em;
+  margin:26px 0 22px;
+}
+.sign .qr {width:min(100%,380px); border-radius:0; border:0}
+.sign-how {margin-top:20px; max-width:22em; font-size:18px; font-weight:520; line-height:1.45}
+.sign-link {margin-top:14px; font:600 13px/1.5 var(--mono); overflow-wrap:anywhere; color:var(--muted)}
+
+@media (max-width:640px) {
+  .desk-who small {display:none}
+  .desk-row {align-items:flex-start; padding-left:10px}
+  .desk-act {flex-direction:column; align-items:flex-end; gap:0; padding-top:2px}
+  .desk .pill.desk-add {margin-left:0; flex:1}
+  .desk-sign {grid-template-columns:1fr}
+  .desk-sign .qr {max-width:240px}
+  .desk-facts {gap:14px 16px}
+}
+@media (max-width:380px) {
+  .entry.door-card {padding:20px 16px}
+  .pass-main {padding:20px 18px 22px}
+  .pass-foot {padding-inline:18px; font-size:13px}
+  .pass-stamp {width:96px; height:96px; right:12px; bottom:12px}
+  .pass-facts {gap:20px}
+  .desk .pill.desk-check {padding:0 1.05em; font-size:15px}
+}
+@media print {
+  @page {margin:12mm}
+  body::after, .sign-tools {display:none !important}
+  .sign {min-height:0; padding:0}
+  .sign-sheet {width:100%; border:0; box-shadow:none; padding:0; break-inside:avoid}
+  .sign .qr {width:120mm}
+  .door-page.sign h1 {font-size:64pt}
+  .sign-event {font-size:20pt}
+  .sign-how {font-size:16pt}
+}

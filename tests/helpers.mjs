@@ -22,17 +22,45 @@ export const rows = (db, sql = "SELECT * FROM submissions ORDER BY submitted_at,
 
 export const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 
-// The slice of the D1 binding API the Worker uses, backed by SQLite.
+// The slice of the D1 binding API the Worker uses, backed by SQLite: prepared
+// statements with `first`, `all` and `run`, and `batch`, which D1 runs as one
+// transaction.
 export function binding(db) {
+  const copy = (row) => ({ ...row });
+  const changes = () => Number(db.prepare("SELECT changes() AS n").get().n);
+  const statement = (sql, values = []) => {
+    // Runs now and returns what D1 would: the rows (for a SELECT or RETURNING) and how
+    // many rows a write touched.
+    const exec = () => {
+      const before = Number(db.prepare("SELECT total_changes() AS n").get().n);
+      const results = db.prepare(sql).all(...values).map(copy);
+      const wrote = Number(db.prepare("SELECT total_changes() AS n").get().n) > before;
+      return { success: true, results, meta: { changes: wrote ? changes() : 0 } };
+    };
+    return {
+      bind: (...next) => statement(sql, next),
+      first: async () => {
+        const row = db.prepare(sql).get(...values);
+        return row ? copy(row) : null;
+      },
+      all: async () => exec(),
+      run: async () => exec(),
+      exec,
+    };
+  };
   return {
-    prepare: (sql) => ({
-      bind: (...values) => ({
-        first: async () => {
-          const row = db.prepare(sql).get(...values);
-          return row ? { ...row } : null;
-        },
-      }),
-    }),
+    prepare: (sql) => statement(sql),
+    batch: async (statements) => {
+      db.exec("BEGIN");
+      try {
+        const results = statements.map((s) => s.exec());
+        db.exec("COMMIT");
+        return results;
+      } catch (err) {
+        db.exec("ROLLBACK");
+        throw err;
+      }
+    },
   };
 }
 
@@ -131,3 +159,57 @@ export const valid = {
     about: "",
   },
 };
+
+// An event with a small guest list, for the door and admin tests. Jordan has both a
+// Partiful and an Eventbrite RSVP; Taylor Reed is on the list twice as different
+// people; Robin has no email.
+export const EVENT = "ai-holiday-soiree-2026-12-21";
+export const PAST_EVENT = "brunch-and-building-2026-12-12";
+
+export function addEvent(db, id, over = {}) {
+  const row = { id, title: "AI Holiday Soirée", starts_at: "2026-12-21T22:30:00.000Z", venue: "The Ritz-Carlton Residences", created_at: "2026-12-01T00:00:00.000Z", ...over };
+  db.prepare("INSERT INTO events (id, title, starts_at, venue, created_at) VALUES (?, ?, ?, ?, ?)").run(row.id, row.title, row.starts_at, row.venue, row.created_at);
+}
+
+let nextGuest = 0;
+export function addGuest(db, over = {}) {
+  const email = over.email === undefined ? `guest${++nextGuest}@example.com` : over.email;
+  const row = {
+    id: crypto.randomUUID(),
+    event_id: EVENT,
+    source: "partiful",
+    external_id: crypto.randomUUID(),
+    name: "Guest Person",
+    status: "going",
+    party_size: 1,
+    answers: "[]",
+    registered_at: "2026-12-10T15:00:00.000Z",
+    first_synced_at: "2026-12-15T00:00:00.000Z",
+    last_synced_at: "2026-12-15T00:00:00.000Z",
+    ...over,
+    email,
+    email_normalized: email ? email.toLowerCase() : null,
+  };
+  const columns = Object.keys(row);
+  db.prepare(`INSERT INTO registrations (${columns.join(", ")}) VALUES (${columns.map(() => "?").join(", ")})`).run(...Object.values(row));
+  return row;
+}
+
+export function doorDb() {
+  const db = openDb();
+  addEvent(db, EVENT);
+  addEvent(db, PAST_EVENT, { title: "Brunch & Building", starts_at: "2026-12-12T15:00:00.000Z", venue: "iMunch Cafe" });
+  const guests = {
+    jordan: addGuest(db, { name: "Jordan Smith", email: "Jordan@Example.com", party_size: 2, answers: JSON.stringify([{ questionId: "q1", question: "What are you building?", answer: "A door app" }]) }),
+    jordanEventbrite: addGuest(db, { name: "Jordan A. Smith", email: "jordan@example.com", source: "eventbrite" }),
+    sam: addGuest(db, { name: "Sam Lee", email: "sam@company.com" }),
+    maybe: addGuest(db, { name: "Morgan Hall", email: "morgan@example.com", status: "maybe" }),
+    declined: addGuest(db, { name: "Casey Diaz", email: "casey@example.com", status: "declined" }),
+    taylorOne: addGuest(db, { name: "Taylor Reed", email: "taylor.one@example.com" }),
+    taylorTwo: addGuest(db, { name: "Taylor Reed", email: "taylor.two@example.com" }),
+    robin: addGuest(db, { name: "Robin  Vale", email: null }),
+  };
+  // Sam said they were going to an earlier event; Jordan did not.
+  addGuest(db, { event_id: PAST_EVENT, name: "Sam Lee", email: "sam@company.com", registered_at: "2026-12-02T10:00:00.000Z" });
+  return { db, guests };
+}
