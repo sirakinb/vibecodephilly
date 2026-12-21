@@ -8,8 +8,9 @@
 // Privacy rule for everything here: a reply only ever describes the person checking in.
 // A lookup that finds nobody says exactly that and nothing else, whatever the reason.
 import { EVENT_ID, UUID, cleanEmail, cleanName, firstName, nameKey, validBirthday } from "../src/lib/door/rules";
-import { attempts, callerKey, clock, countAttempt, invalid, notFound, readObject, reply, type Env } from "./http";
-import { arrivalFor, eventRegistrations, getEvent, mergePeople, recordCheckIn, returningEmails, type CheckInRow, type EventRow, type Person } from "./people";
+import { attempts, callerKey, clock, countAttempt, invalid, later, notFound, readObject, reply, type Background, type Env } from "./http";
+import { linkPeople } from "./identity";
+import { arrivalFor, eventRegistrations, familiarFaces, getEvent, mergePeople, recordCheckIn, type CheckInRow, type EventRow, type Person } from "./people";
 
 // Lookups that find nobody, per network, per event. Generous, since a whole venue can
 // share one address, but enough to stop someone working through a list of guesses.
@@ -27,9 +28,14 @@ async function describe(env: Env, event: EventRow): Promise<Response> {
   return reply(200, { ok: true, event: publicEvent(event), guestList: Boolean(row) });
 }
 
-async function welcome(env: Env, event: EventRow, outcome: { created: boolean; checkIn: CheckInRow }, name: string): Promise<Response> {
+async function welcome(env: Env, event: EventRow, outcome: { created: boolean; checkIn: CheckInRow }, name: string, background?: Background): Promise<Response> {
   const email = outcome.checkIn.email_normalized;
-  const returning = email ? (await returningEmails(env.DB, event, email)).has(email) : false;
+  // The arrival gets its person once the guest has their answer. The sync links any
+  // arrival this misses.
+  if (outcome.created) await later(background, "door: link person", () => linkPeople(env.DB, { only: { table: "check_ins", id: outcome.checkIn.id } }));
+  // Known by their email, or by the person behind their RSVP when they gave none.
+  const who = { emailNormalized: email, registrationId: outcome.checkIn.registration_id };
+  const returning = email || who.registrationId ? (await familiarFaces(env.DB, event, who)).any : false;
   const birthday = outcome.created && email ? await env.DB.prepare("SELECT 1 AS found FROM birthdays WHERE email_normalized = ?").bind(email).first<{ found: number }>() : null;
   return reply(200, {
     ok: true,
@@ -42,7 +48,7 @@ async function welcome(env: Env, event: EventRow, outcome: { created: boolean; c
   });
 }
 
-async function checkIn(request: Request, env: Env, event: EventRow): Promise<Response> {
+async function checkIn(request: Request, env: Env, event: EventRow, background?: Background): Promise<Response> {
   const body = await readObject(request);
   if (!body) return invalid();
   const { checkInId, by } = body;
@@ -73,7 +79,7 @@ async function checkIn(request: Request, env: Env, event: EventRow): Promise<Res
   if (person) {
     const outcome = await recordCheckIn(env.DB, arrivalFor(person, checkInId, event.id, "self"));
     if (!outcome) return reply(409, { ok: false, error: "conflict" });
-    return welcome(env, event, outcome, person.name);
+    return welcome(env, event, outcome, person.name, background);
   }
 
   // A walk-in who scans the code again is recognised by the email they gave.
@@ -105,7 +111,7 @@ async function checkIn(request: Request, env: Env, event: EventRow): Promise<Res
   });
   if (!outcome) return reply(409, { ok: false, error: "conflict" });
   if (outcome.created && walkInBucket) await countAttempt(env.DB, walkInBucket, WALK_INS.windowMs);
-  return welcome(env, event, outcome, outcome.checkIn.name);
+  return welcome(env, event, outcome, outcome.checkIn.name, background);
 }
 
 async function birthday(request: Request, env: Env, event: EventRow): Promise<Response> {
@@ -139,7 +145,7 @@ async function birthday(request: Request, env: Env, event: EventRow): Promise<Re
 }
 
 // Handles /door/... requests. `parts` is the path after /door, split on "/".
-export async function door(request: Request, env: Env, parts: string[]): Promise<Response> {
+export async function door(request: Request, env: Env, parts: string[], background?: Background): Promise<Response> {
   const [collection, eventId, action, ...rest] = parts;
   if (collection !== "events" || !eventId || rest.length) return notFound();
   if (action !== undefined && action !== "check-in" && action !== "birthday") return notFound();
@@ -148,5 +154,5 @@ export async function door(request: Request, env: Env, parts: string[]): Promise
   const event = EVENT_ID.test(eventId) ? await getEvent(env.DB, eventId) : null;
   if (!event) return notFound();
   if (!action) return describe(env, event);
-  return action === "check-in" ? checkIn(request, env, event) : birthday(request, env, event);
+  return action === "check-in" ? checkIn(request, env, event, background) : birthday(request, env, event);
 }

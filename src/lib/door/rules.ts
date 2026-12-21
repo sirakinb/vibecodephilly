@@ -42,7 +42,7 @@ export function validBirthday(month: unknown, day: unknown): boolean {
 
 // RSVP statuses from most to least likely to show up. When one person has a row on
 // each platform, the row earliest in this list speaks for them.
-const STATUS_ORDER = ["going", "maybe", "interested", "invited", "waitlist", "declined", "cancelled"];
+const STATUS_ORDER = ["going", "maybe", "interested", "invited", "waitlist", "declined", "cancelled", "removed"];
 export function statusRank(status: string): number {
   const at = STATUS_ORDER.indexOf(status);
   // An unknown status sorts with the undecided, ahead of a clear no.

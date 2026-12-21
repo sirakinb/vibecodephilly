@@ -47,26 +47,6 @@ test("the database refuses rows the application should never send", () => {
   assert.equal(rows(db).length, 1);
 });
 
-test("contacts view: one row per person with their latest name and every form they used", () => {
-  const db = openDb();
-  insert(db, { name: "J Smith", submitted_at: "2026-12-01T10:00:00.000Z", last_submitted_at: "2026-12-01T10:00:00.000Z" });
-  insert(db, { kind: "showcase", name: "Jordan Smith", email: "jordan@example.com", submitted_at: "2026-12-10T10:00:00.000Z", last_submitted_at: "2026-12-10T10:00:00.000Z" });
-  insert(db, { kind: "partner", name: "Sam Lee", email: "sam@company.com", email_normalized: "sam@company.com" });
-
-  const contacts = rows(db, "SELECT * FROM contacts ORDER BY email_normalized");
-  assert.equal(contacts.length, 2);
-  assert.deepEqual(contacts[0], {
-    email_normalized: "jordan@example.com",
-    email: "jordan@example.com",
-    name: "Jordan Smith",
-    kinds: "talent,showcase",
-    submission_count: 2,
-    first_submitted_at: "2026-12-01T10:00:00.000Z",
-    last_submitted_at: "2026-12-10T10:00:00.000Z",
-  });
-  assert.equal(contacts[1].name, "Sam Lee");
-});
-
 test("answers can be queried out of the JSON payload", () => {
   const db = openDb();
   insert(db, { payload: '{"skills":["Design","Development"],"level":"Seasoned"}' });

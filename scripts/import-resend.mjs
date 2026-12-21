@@ -1,5 +1,6 @@
-// One-time backfill: copies the contacts already on a Resend list into the database's
-// email list. Safe to re-run. It never re-subscribes anyone and never blanks a name.
+// Copies the contacts already on a Resend list into the database's email list, by hand.
+// The Worker's scheduled sync (worker/sync-resend.ts) normally does this. This is the
+// fallback. Safe to re-run. It never re-subscribes anyone and never blanks a name.
 //
 //   RESEND_API_KEY=... node scripts/import-resend.mjs <resend-audience-id> > /tmp/contacts.sql
 //   wrangler d1 execute vibecodephilly --remote --file /tmp/contacts.sql

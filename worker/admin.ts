@@ -14,8 +14,9 @@
 //   DELETE /admin/events/:event/check-ins/:id       undo a check-in
 import { checkSecret, parsePasscode } from "../src/lib/door/passcode";
 import { EVENT_ID, UUID, cleanEmail, cleanName, isRole, type Role } from "../src/lib/door/rules";
-import { attempts, callerKey, clock, countAttempt, invalid, notFound, readObject, reply, type Database, type Env } from "./http";
-import { arrivalFor, eventRegistrations, getEvent, insightsFor, mergePeople, recordCheckIn, returningEmails, touchEvent, type CheckInRow, type EventRow } from "./people";
+import { attempts, callerKey, clock, countAttempt, invalid, later, notFound, readObject, reply, type Background, type Database, type Env } from "./http";
+import { linkPeople } from "./identity";
+import { arrivalFor, eventRegistrations, familiarFaces, getEvent, insightsFor, isFamiliar, mergePeople, recordCheckIn, touchEvent, type CheckInRow, type EventRow } from "./people";
 
 type Login = { id: string; label: string; role: Role; eventId: string | null };
 type LoginRow = { id: string; label: string; role: string; event_id: string | null; passcode_salt: string; passcode_hash: string; passcode_iterations: number; revoked_at: string | null };
@@ -102,10 +103,10 @@ async function snapshot(db: Database, login: Login, event: EventRow) {
   const [registrations, checkIns, familiar, activity] = await Promise.all([
     eventRegistrations(db, event.id),
     db
-      .prepare("SELECT id, registration_id, name, email, email_normalized, party_size, method, checked_in_at FROM check_ins WHERE event_id = ? ORDER BY checked_in_at, id")
+      .prepare("SELECT id, registration_id, name, email, email_normalized, party_size, method, checked_in_at, person_id FROM check_ins WHERE event_id = ? ORDER BY checked_in_at, id")
       .bind(event.id)
       .all<CheckInRow>(),
-    returningEmails(db, event),
+    familiarFaces(db, event),
     db.prepare("SELECT version FROM event_activity WHERE event_id = ?").bind(event.id).first<{ version: number }>(),
   ]);
   const master = login.role === "master";
@@ -122,8 +123,8 @@ async function snapshot(db: Database, login: Login, event: EventRow) {
         status: person.status,
         partySize: person.partySize,
         sources: person.sources,
-        // Null when there is no email to recognise them by.
-        returning: person.emailNormalized ? familiar.has(person.emailNormalized) : null,
+        // Null when there is nothing to recognise them by.
+        returning: isFamiliar(familiar, person),
         checkIn: checkIn ? arrived(checkIn) : null,
         ...(master ? { email: person.email } : {}),
       };
@@ -135,7 +136,8 @@ async function snapshot(db: Database, login: Login, event: EventRow) {
     .map((c) => ({
       id: c.id,
       name: c.name,
-      returning: c.email_normalized ? familiar.has(c.email_normalized) : null,
+      // Null for a walk-in who gave only a name: there is nothing to recognise them by.
+      returning: c.email_normalized ? isFamiliar(familiar, { emailNormalized: c.email_normalized, personIds: c.person_id ? [c.person_id] : [] }) : null,
       checkIn: arrived(c),
       ...(master ? { email: c.email } : {}),
     }));
@@ -190,7 +192,7 @@ async function guest(db: Database, login: Login, event: EventRow, url: URL): Pro
   return reply(200, { ok: true, name: row.name, insights: row.email ? await insightsFor(db, event, row.email) : null });
 }
 
-async function staffCheckIn(request: Request, db: Database, login: Login, event: EventRow): Promise<Response> {
+async function staffCheckIn(request: Request, db: Database, login: Login, event: EventRow, background?: Background): Promise<Response> {
   const body = await readObject(request);
   if (!body) return invalid();
   const { checkInId, registrationId, walkIn } = body;
@@ -222,6 +224,9 @@ async function staffCheckIn(request: Request, db: Database, login: Login, event:
   } else return invalid();
 
   if (!outcome) return reply(409, { ok: false, error: "conflict" });
+  // The arrival gets its person. The sync links any arrival this misses.
+  const checkedIn = outcome.checkIn.id;
+  if (outcome.created) await later(background, "admin: link person", () => linkPeople(db, { only: { table: "check_ins", id: checkedIn } }));
   return reply(200, { ok: true, created: outcome.created, checkInId: outcome.checkIn.id, snapshot: await snapshot(db, login, event) });
 }
 
@@ -235,7 +240,7 @@ async function undo(db: Database, login: Login, event: EventRow, checkInId: stri
 const wrongMethod = () => reply(405, { ok: false, error: "method not allowed" });
 
 // Handles /admin/... requests. `parts` is the path after /admin, split on "/".
-export async function admin(request: Request, env: Env, parts: string[]): Promise<Response> {
+export async function admin(request: Request, env: Env, parts: string[], background?: Background): Promise<Response> {
   const { method } = request;
   if (parts.length === 1 && parts[0] === "login") return method === "POST" ? signIn(request, env) : wrongMethod();
   if (parts[0] !== "events" || parts.length > 4) return notFound();
@@ -253,7 +258,7 @@ export async function admin(request: Request, env: Env, parts: string[]): Promis
 
   if (action === "check-ins") {
     if (itemId) return method === "DELETE" ? undo(env.DB, login, event, itemId) : wrongMethod();
-    return method === "POST" ? staffCheckIn(request, env.DB, login, event) : wrongMethod();
+    return method === "POST" ? staffCheckIn(request, env.DB, login, event, background) : wrongMethod();
   }
   if (itemId) return notFound();
   if (method !== "GET") return wrongMethod();

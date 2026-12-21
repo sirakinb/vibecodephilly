@@ -37,6 +37,8 @@ export type Registration = {
 // as Partiful sent it (lower case) rather than dropped.
 const statuses: Record<string, string> = {
   GOING: "going",
+  // An approval-only event: the host let them in.
+  APPROVED: "going",
   MAYBE: "maybe",
   INTERESTED: "interested",
   SENT: "invited",

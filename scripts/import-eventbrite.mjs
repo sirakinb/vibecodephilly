@@ -1,5 +1,6 @@
-// Loads an event's Eventbrite attendees into the D1 database, by hand, until the
-// scheduled sync Worker exists. Safe to re-run: each attendee updates their own row.
+// Loads an event's Eventbrite attendees into the D1 database, by hand. The Worker's
+// scheduled sync (worker/sync-eventbrite.ts) normally does this. This is the fallback.
+// Safe to re-run: each attendee updates their own row.
 //
 //   EVENTBRITE_TOKEN=... node scripts/import-eventbrite.mjs <eventbrite-event-id> <event-id> > /tmp/guests.sql
 //   wrangler d1 execute vibecodephilly --remote --file /tmp/guests.sql

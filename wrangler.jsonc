@@ -1,6 +1,7 @@
 {
   // The submissions Worker (worker/index.ts): the only thing that writes to the D1
-  // database. The website itself deploys to Vercel and calls this Worker.
+  // database. The website itself deploys to Vercel and calls this Worker. It also keeps
+  // the database in step with Partiful, Eventbrite and Resend on a schedule.
   // Its shared secret is set with `wrangler secret put SUBMISSIONS_TOKEN`, never here.
   "name": "vibecodephilly-submissions",
   "main": "worker/index.ts",
@@ -12,6 +13,10 @@
   "workers_dev": true,
   "preview_urls": false,
   "observability": { "enabled": true },
+  // The scheduled sync (worker/sync.ts): once a minute, one source and one small piece
+  // of work per run. Its secrets are set with `wrangler secret put`, never here:
+  // PARTIFUL_REFRESH_TOKEN, PARTIFUL_WEB_API_KEY, EVENTBRITE_TOKEN, RESEND_API_KEY.
+  "triggers": { "crons": ["* * * * *"] },
   "d1_databases": [
     {
       "binding": "DB",

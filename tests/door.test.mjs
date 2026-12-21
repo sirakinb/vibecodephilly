@@ -29,6 +29,13 @@ async function call(db, path, { method = "GET", body, token = STORE.token } = {}
 
 const checkIn = (db, body, event = EVENT) => call(db, `/door/events/${event}/check-in`, { method: "POST", body: { checkInId: crypto.randomUUID(), ...body } });
 const checkIns = (db) => rows(db, "SELECT * FROM check_ins ORDER BY checked_in_at, id");
+// A check-in row without its person, and that it has one.
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+const withoutPerson = (list) =>
+  list.map(({ person_id, ...row }) => {
+    assert.match(person_id, UUID);
+    return row;
+  });
 const NOT_FOUND = [200, { ok: true, result: "not_found" }];
 
 test("the door is closed to anyone without the shared secret", async () => {
@@ -77,7 +84,7 @@ test("a guest checks in with the email they RSVPed with, whatever its case", asy
     checkInId,
     askBirthday: true,
   });
-  assert.deepEqual(checkIns(db), [
+  assert.deepEqual(withoutPerson(checkIns(db)), [
     { id: checkInId, event_id: EVENT, registration_id: guests.sam.id, name: "Sam Lee", email: "sam@company.com", party_size: 1, method: "self", checked_in_at: new Date(NOW).toISOString(), email_normalized: "sam@company.com" },
   ]);
 });
@@ -155,7 +162,7 @@ test("someone not on the list checks in as a walk-in with their name and email",
   const [status, body] = await checkIn(db, { checkInId, by: "walk_in", name: " Dana   Fox ", email: "Dana@Example.com" });
   assert.equal(status, 200);
   assert.deepEqual(body, { ok: true, result: "checked_in", guest: { firstName: "Dana", partySize: 1, returning: false }, checkedInAt: new Date(NOW).toISOString(), checkInId, askBirthday: true });
-  assert.deepEqual(checkIns(db), [
+  assert.deepEqual(withoutPerson(checkIns(db)), [
     { id: checkInId, event_id: EVENT, registration_id: null, name: "Dana Fox", email: "Dana@Example.com", party_size: 1, method: "self", checked_in_at: new Date(NOW).toISOString(), email_normalized: "dana@example.com" },
   ]);
   // No registration is invented for them.

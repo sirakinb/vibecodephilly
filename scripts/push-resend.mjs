@@ -1,6 +1,7 @@
 // Pushes people from the database's email list out to Resend: every email_contacts row
 // that has no resend_contact_id yet is created in the given Resend audience, and its
-// new Resend id is written back. Run by hand until the scheduled sync Worker does it.
+// new Resend id is written back. The Worker's scheduled sync (worker/sync-resend.ts)
+// normally does this. This is the fallback.
 //
 //   RESEND_API_KEY=... node scripts/push-resend.mjs <resend-audience-id> [--dry-run] [--limit N]
 //

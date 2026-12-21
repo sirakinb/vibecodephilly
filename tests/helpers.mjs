@@ -10,12 +10,23 @@ const migrationsDir = new URL("../migrations/", import.meta.url);
 export const STORE = { url: "https://submissions.test.invalid", token: "test-worker-token" };
 export const CRM = { url: "https://crm.test.invalid", token: "test-crm-token" };
 
-export function openDb() {
-  const db = new DatabaseSync(":memory:");
-  for (const file of readdirSync(migrationsDir).filter((f) => f.endsWith(".sql")).sort()) {
-    db.exec(readFileSync(new URL(file, migrationsDir), "utf8"));
+const migrationFiles = () => readdirSync(migrationsDir).filter((f) => f.endsWith(".sql")).sort();
+
+// Applies migrations in order. With `through` (a number such as 5), stops after that
+// one, so a test can load data the way the real database held it and then call
+// `migrate` to run the rest.
+export function migrate(db, { after = 0, through = Infinity } = {}) {
+  for (const file of migrationFiles()) {
+    const n = Number(file.slice(0, 4));
+    if (n > after && n <= through) db.exec(readFileSync(new URL(file, migrationsDir), "utf8"));
   }
   return db;
+}
+
+export function openDb(options) {
+  const db = new DatabaseSync(":memory:");
+  db.exec("PRAGMA foreign_keys = ON");
+  return migrate(db, options);
 }
 
 export const rows = (db, sql = "SELECT * FROM submissions ORDER BY submitted_at, id") => db.prepare(sql).all().map((r) => ({ ...r }));
@@ -25,13 +36,16 @@ export const json = (status, body) => new Response(JSON.stringify(body), { statu
 // The slice of the D1 binding API the Worker uses, backed by SQLite: prepared
 // statements with `first`, `all` and `run`, and `batch`, which D1 runs as one
 // transaction.
-export function binding(db) {
+// `tally`, when given, counts what Cloudflare's free plan limits per run: every
+// statement that reaches the database, whether sent alone or inside a batch.
+export function binding(db, tally = { queries: 0 }) {
   const copy = (row) => ({ ...row });
   const changes = () => Number(db.prepare("SELECT changes() AS n").get().n);
   const statement = (sql, values = []) => {
     // Runs now and returns what D1 would: the rows (for a SELECT or RETURNING) and how
     // many rows a write touched.
     const exec = () => {
+      tally.queries++;
       const before = Number(db.prepare("SELECT total_changes() AS n").get().n);
       const results = db.prepare(sql).all(...values).map(copy);
       const wrote = Number(db.prepare("SELECT total_changes() AS n").get().n) > before;
@@ -40,6 +54,7 @@ export function binding(db) {
     return {
       bind: (...next) => statement(sql, next),
       first: async () => {
+        tally.queries++;
         const row = db.prepare(sql).get(...values);
         return row ? copy(row) : null;
       },

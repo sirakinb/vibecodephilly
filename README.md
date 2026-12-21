@@ -86,8 +86,96 @@ Each run shows a passcode once in the terminal. Only a salted hash goes into the
 wrangler d1 execute vibecodephilly --remote --command "UPDATE admin_logins SET revoked_at = datetime('now') WHERE id = '<id>'"
 ```
 
-The event must exist in the `events` table and its guests in `registrations` (see `scripts/import-partiful.mjs` and `scripts/import-eventbrite.mjs`). RSVPs imported while the door is open show up on staff screens at the next check-in, or within five minutes.
+The event must exist in the `events` table and its guests in `registrations`. The scheduled sync (below) keeps both current: an RSVP made while the door is open is on the list within about ten minutes, and on staff screens at the next check-in after that, or within five minutes.
 
 To try it locally, run the Worker as described above, add `ADMIN_SESSION_SECRET` to `.env.local`, and create a login with `--local` in place of `--remote`.
+
+## People, events and the email list: the scheduled sync
+
+The same Worker runs on a schedule. Once a minute Cloudflare calls it (the cron in `wrangler.jsonc`), and it keeps the database in step with Partiful, Eventbrite and Resend. Nothing else needs to run for this, and nothing on the website depends on it being up.
+
+### One person per human
+
+`people` holds one row per human. `person_identities` holds what each is recognised by: an email, or a Partiful account id for a guest who gave no email. Every row in `submissions`, `registrations`, `check_ins` and `email_contacts` carries a `person_id`.
+
+- A new row is linked the moment it arrives (a form, a check-in) or at the end of the sync run that brought it. Anything missed is linked by the `people` run within five minutes.
+- When one row ties together identities that belong to two people (a Partiful guest known only by their account later gives an email that is already someone's), the two are merged. The older record carries on. The newer one stays only as a pointer (`people.merged_into`), and every row and identity moves across. Nothing is deleted.
+- Everyone with an email is put on the email list (`email_contacts`) and from there goes to Resend.
+- The `contacts` view is one row per person: best name, email, every email, first and last seen, events RSVPed, said going to and attended, forms sent, and email status (`subscribed`, `unsubscribed`, `removed` or `none`).
+
+```
+wrangler d1 execute vibecodephilly --remote --command "SELECT email_status, count(*) FROM contacts GROUP BY 1"
+```
+
+### What runs, and how often
+
+Each tick runs one source, and each run does one small piece of work, which keeps it inside the free plan's limits per run (about 50 calls out, about 50 database queries, 10 ms of CPU). Work that does not fit carries on at the next tick.
+
+| Source | What it does | How often |
+| --- | --- | --- |
+| `partiful` | Finds the events this account hosts or co-hosts, makes an `events` row for a new one, and reads one event's guests | Events hourly. Guests every 5 to 10 minutes from two days before an event until 12 hours after, every 30 minutes otherwise |
+| `eventbrite` | The same, for the organization's Eventbrite events | The same |
+| `resend_pull` | Reads the whole Resend audience and applies unsubscribes, people added there by hand, and contacts deleted there | Every 15 minutes |
+| `resend_push` | Sends new people, changed names and unsubscribes to Resend, 20 a run | Every 5 minutes when anything is waiting |
+| `people` | Links any row that has no person yet. Once a day: tidies up and drops run history older than 30 days | Every 5 minutes |
+
+Events: a new listing gets an event with a readable id (`brunch-and-building-2026-12-12`). A Partiful and an Eventbrite listing become the same event only when they fall on the same local day and every word of the shorter title is in the longer one. An event the sync made follows its listing if the host renames or moves it. An event made by hand is never changed.
+
+Guests: a guest whose RSVP has not changed is not rewritten. Someone no longer on the platform's list is marked `removed`, never deleted. A past event's guests are read once after it is over and then left alone (`event_sync.final`), which is what lets the door say "welcome back".
+
+Resend: an unsubscribe always wins. The pull only ever turns `unsubscribed` on, and the push only ever sends `unsubscribed: true`, so neither side can re-subscribe anyone. A contact deleted in Resend is marked (`resend_deleted_at`), the person stays, and they are not sent back. Only the "General" audience is ever written to. To have a change pushed, update the `email_contacts` row and move its `updated_at`: a row is waiting whenever `updated_at` is later than `resend_synced_at`.
+
+### Secrets
+
+Set with `wrangler secret put <NAME>`, never in a file here:
+
+- `PARTIFUL_REFRESH_TOKEN`: the signed-in Partiful session. It is the `refresh_token` in `~/.config/partiful-pp-cli/session.json` after `partiful-pp-cli auth login`.
+- `PARTIFUL_WEB_API_KEY`: the public key that names Partiful's Firebase project. It is `webAPIKey` in the CLI's `internal/partiful/client.go`. It grants nothing by itself.
+- `EVENTBRITE_TOKEN`: a private token for the Vibe Code Philly organization.
+- `RESEND_API_KEY`: a key for the Vibe Code Philly Resend account that can read and write contacts.
+
+To set the Partiful token without it ever appearing on screen:
+
+```
+python3 -c "import json,os;print(json.load(open(os.path.expanduser('~/.config/partiful-pp-cli/session.json')))['refresh_token'],end='')" | wrangler secret put PARTIFUL_REFRESH_TOKEN
+```
+
+### Reading health
+
+Stage by stage in the database:
+
+```
+wrangler d1 execute vibecodephilly --remote --command "SELECT source, last_success_at, last_failure_at, consecutive_failures, last_error, warning, next_due_at FROM sync_state"
+wrangler d1 execute vibecodephilly --remote --command "SELECT source, started_at, ok, counts, error FROM sync_runs ORDER BY started_at DESC LIMIT 20"
+wrangler d1 execute vibecodephilly --remote --command "SELECT source, title, starts_at, guest_count, guests_synced_at, final FROM event_sync ORDER BY starts_at DESC"
+```
+
+`sync_state` is the current picture, one row per source. `sync_runs` is the history: one row per run that did something or failed, with counts and a short error that never holds anyone's details. A run that found nothing to do leaves no row. `wrangler tail` shows failures as they happen.
+
+Or through the Worker, with the same shared secret as every other call:
+
+- `GET /sync/health`: every source (`ok`, `failing`, `stale` or `waiting`, with its last run), every event listing, and totals. `stale` on every source means the cron has stopped.
+- `GET /sync/runs?source=partiful&limit=20`: recent runs.
+- `POST /sync/run/<source>`: run one source now and get back what it did. Replies 409 if it is already running.
+
+A source that fails waits longer before each retry (2, 4, 8, 16, then 30 minutes) and never holds up the others.
+
+### When Partiful breaks
+
+Partiful has no public API. The sync makes the same calls its website does, which can change or be blocked without notice. Everything else carries on when it fails. What to do depends on `last_error` for `partiful`:
+
+- `sign-in was refused`: the session was signed out. Run `partiful-pp-cli auth login`, then set `PARTIFUL_REFRESH_TOKEN` again with the command above. The next run picks it up.
+- A `warning` that Google issued a new sign-in token: the stored one may stop working soon. Do the same.
+- Anything else that does not clear within an hour (an HTTP error, "not in the expected shape"): Partiful changed something. Check whether `partiful-pp-cli guests summary <partiful-event-id>` still works. If it does, load guests by hand until the Worker is fixed:
+
+```
+node scripts/import-partiful.mjs <partiful-event-id> <event-id> > /tmp/guests.sql
+wrangler d1 execute vibecodephilly --remote --file /tmp/guests.sql
+rm /tmp/guests.sql
+```
+
+Rows loaded this way get their person and go on to Resend at the next `people` run. `scripts/import-eventbrite.mjs`, `scripts/import-resend.mjs` and `scripts/push-resend.mjs` are the same kind of fallback for the other sources.
+
+To roll the database back there is a full export from before this work in `~/vcp-backups/`. To roll the Worker back: `wrangler deployments list`, then `wrangler rollback <version-id>`.
 
 `npm test` runs the tests with Node's built-in runner (Node 24 or later). They run the real Worker code against an in-memory SQLite database and never touch the network. When a form's fields change, update `schema.ts` to match and redeploy the Worker; a test fails if they drift.

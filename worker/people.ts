@@ -14,6 +14,8 @@ export type RegistrationRow = {
   email_normalized: string | null;
   status: string;
   party_size: number;
+  // The person record this RSVP belongs to (worker/identity.ts), once it has one.
+  person_id?: string | null;
 };
 
 export type Person = {
@@ -26,6 +28,8 @@ export type Person = {
   status: string;
   partySize: number;
   sources: string[];
+  // The person records behind these registrations. Normally one.
+  personIds: string[];
 };
 
 export type CheckInRow = {
@@ -37,6 +41,7 @@ export type CheckInRow = {
   party_size: number;
   method: string;
   checked_in_at: string;
+  person_id?: string | null;
 };
 
 const SOURCE_ORDER = ["partiful", "eventbrite"];
@@ -65,6 +70,7 @@ export function mergePeople(rows: RegistrationRow[]): Person[] {
       status: lead.status,
       partySize: lead.party_size,
       sources: [...new Set(ordered.map((r) => r.source))].sort((a, b) => sourceRank(a) - sourceRank(b)),
+      personIds: [...new Set(ordered.map((r) => r.person_id).filter((id): id is string => Boolean(id)))],
     };
   });
 }
@@ -73,7 +79,7 @@ export const getEvent = (db: Database, id: string) =>
   db.prepare("SELECT id, title, starts_at, venue FROM events WHERE id = ?").bind(id).first<EventRow>();
 
 export async function eventRegistrations(db: Database, eventId: string, emailNormalized?: string): Promise<RegistrationRow[]> {
-  const sql = "SELECT id, source, name, email, email_normalized, status, party_size FROM registrations WHERE event_id = ?";
+  const sql = "SELECT id, source, name, email, email_normalized, status, party_size, person_id FROM registrations WHERE event_id = ?";
   const found = emailNormalized ? db.prepare(`${sql} AND email_normalized = ?`).bind(eventId, emailNormalized) : db.prepare(sql).bind(eventId);
   return (await found.all<RegistrationRow>()).results;
 }
@@ -155,26 +161,51 @@ export const arrivalFor = (person: Person, id: string, eventId: string, method: 
 
 // Who has been to something before: checked in at another event, or said they were
 // going to one that started earlier. Past events were not checked in here, so an
-// earlier "going" is the best sign of a familiar face. Asks about one address, or about
-// everyone connected to the event. Bound parameters only: ?1 event, ?2 its start, ?3
-// the address.
-const EVERYONE = "IN (SELECT email_normalized FROM registrations WHERE event_id = ?1 UNION SELECT email_normalized FROM check_ins WHERE event_id = ?1)";
-const returningSql = (scope: string) => `
-  SELECT coalesce(c.email_normalized, r.email_normalized) AS email
-  FROM check_ins c LEFT JOIN registrations r ON r.id = c.registration_id
-  WHERE c.event_id <> ?1 AND coalesce(c.email_normalized, r.email_normalized) ${scope}
-  UNION
-  SELECT r.email_normalized AS email
-  FROM registrations r JOIN events e ON e.id = r.event_id
-  WHERE r.event_id <> ?1 AND r.status = 'going' AND r.email_normalized ${scope}
-    AND (?2 IS NULL OR e.starts_at IS NULL OR e.starts_at < ?2)`;
+// earlier "going" is the best sign of a familiar face.
+//
+// A guest is recognised by their email or by their person record, which is what lets a
+// guest who gave no email this time, or a different one, still be a familiar face.
+// Asks about one guest, or about everyone connected to the event. Bound parameters
+// only: ?1 event, ?2 its start, ?3 the guest's email, ?4 their registration.
+export type Familiar = { emails: Set<string>; people: Set<string>; any: boolean };
 
-export async function returningEmails(db: Database, event: EventRow, emailNormalized?: string): Promise<Set<string>> {
-  const found = emailNormalized
-    ? db.prepare(returningSql("= ?3")).bind(event.id, event.starts_at, emailNormalized)
-    : db.prepare(returningSql(EVERYONE)).bind(event.id, event.starts_at);
-  const { results } = await found.all<{ email: string | null }>();
-  return new Set(results.map((row) => row.email).filter((email): email is string => Boolean(email)));
+const EVERYONE = {
+  email: "IN (SELECT email_normalized FROM registrations WHERE event_id = ?1 UNION SELECT email_normalized FROM check_ins WHERE event_id = ?1)",
+  person: "IN (SELECT person_id FROM registrations WHERE event_id = ?1 UNION SELECT person_id FROM check_ins WHERE event_id = ?1)",
+};
+const ONE = {
+  email: "= ?3",
+  person: "IN (SELECT person_id FROM person_identities WHERE kind = 'email' AND value = ?3 UNION SELECT person_id FROM registrations WHERE id = ?4)",
+};
+// Event times are compared as moments, since one may be written with an offset and
+// another in UTC. If either cannot be read as a time they are compared as text.
+const familiarSql = (scope: { email: string; person: string }) => `
+  SELECT coalesce(c.email_normalized, r.email_normalized) AS email, coalesce(c.person_id, r.person_id) AS person
+  FROM check_ins c LEFT JOIN registrations r ON r.id = c.registration_id
+  WHERE c.event_id <> ?1 AND (coalesce(c.email_normalized, r.email_normalized) ${scope.email} OR coalesce(c.person_id, r.person_id) ${scope.person})
+  UNION
+  SELECT r.email_normalized AS email, r.person_id AS person
+  FROM registrations r JOIN events e ON e.id = r.event_id
+  WHERE r.event_id <> ?1 AND r.status = 'going' AND (r.email_normalized ${scope.email} OR r.person_id ${scope.person})
+    AND (?2 IS NULL OR e.starts_at IS NULL OR coalesce(julianday(e.starts_at) < julianday(?2), e.starts_at < ?2))`;
+
+export async function familiarFaces(db: Database, event: EventRow, who?: { emailNormalized: string | null; registrationId: string | null }): Promise<Familiar> {
+  const found = who
+    ? db.prepare(familiarSql(ONE)).bind(event.id, event.starts_at, who.emailNormalized, who.registrationId)
+    : db.prepare(familiarSql(EVERYONE)).bind(event.id, event.starts_at);
+  const { results } = await found.all<{ email: string | null; person: string | null }>();
+  return {
+    emails: new Set(results.map((row) => row.email).filter((email): email is string => Boolean(email))),
+    people: new Set(results.map((row) => row.person).filter((person): person is string => Boolean(person))),
+    any: results.length > 0,
+  };
+}
+
+// Whether one guest on a list is a familiar face. Null when there is nothing to
+// recognise them by.
+export function isFamiliar(familiar: Familiar, guest: { emailNormalized: string | null; personIds: string[] }): boolean | null {
+  if (!guest.emailNormalized && guest.personIds.length === 0) return null;
+  return Boolean(guest.emailNormalized && familiar.emails.has(guest.emailNormalized)) || guest.personIds.some((id) => familiar.people.has(id));
 }
 
 // Everything known about one address, across every table. For the master role only.
@@ -236,7 +267,7 @@ export async function insightsFor(db: Database, event: EventRow, emailNormalized
     }
   }
 
-  const returning = (await returningEmails(db, event, emailNormalized)).has(emailNormalized);
+  const returning = (await familiarFaces(db, event, { emailNormalized, registrationId: null })).any;
   return {
     email: emailNormalized,
     names: [...new Set(registrations.results.map((r) => r.name))],

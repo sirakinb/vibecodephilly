@@ -34,8 +34,10 @@ test("a valid submission is stored as one row and its id returned", async () => 
 
   const [row] = rows(db);
   assert.match(row.dedupe_key, /^[0-9a-f]{64}$/);
+  // Whoever sent it now has a person record, which the row points at.
+  assert.deepEqual(rows(db, "SELECT id FROM people"), [{ id: row.person_id }]);
   assert.deepEqual(
-    { ...row, dedupe_key: null },
+    { ...row, dedupe_key: null, person_id: null },
     {
       id: body.id,
       kind: "talent",
@@ -48,6 +50,7 @@ test("a valid submission is stored as one row and its id returned", async () => 
       dedupe_key: null,
       submitted_at: AT,
       last_submitted_at: AT,
+      person_id: null,
     },
   );
 });

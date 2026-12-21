@@ -145,6 +145,6 @@ test("one person using two forms gets two rows and shows up as one contact", asy
   await submit(valid.showcase);
 
   assert.equal(rows(db).length, 2);
-  const contacts = rows(db, "SELECT email_normalized, name, kinds, submission_count FROM contacts");
-  assert.deepEqual(contacts, [{ email_normalized: "casey@example.com", name: "Casey Diaz", kinds: "talent,showcase", submission_count: 2 }]);
+  const contacts = rows(db, "SELECT email, name, submission_kinds, submission_count, email_status FROM contacts");
+  assert.deepEqual(contacts, [{ email: "casey@example.com", name: "Casey Diaz", submission_kinds: "talent,showcase", submission_count: 2, email_status: "subscribed" }]);
 });

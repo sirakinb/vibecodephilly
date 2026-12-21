@@ -21,10 +21,35 @@ export type Env = {
   SUBMISSIONS_TOKEN?: string;
   // How long a wrong passcode waits before its answer, in milliseconds. Tests set 0.
   ADMIN_LOGIN_DELAY_MS?: string;
+  // What the scheduled sync signs in with (worker/sync.ts). A source whose secret is
+  // missing reports that as a failed run and the others carry on.
+  PARTIFUL_REFRESH_TOKEN?: string;
+  PARTIFUL_WEB_API_KEY?: string;
+  EVENTBRITE_TOKEN?: string;
+  RESEND_API_KEY?: string;
 };
 
-// The time, in one place so tests can move it.
-export const clock = { now: () => Date.now() };
+// What Cloudflare hands a request or a scheduled run for work that may finish after it.
+export type Background = { waitUntil(promise: Promise<unknown>): void };
+
+// The time, in one place so tests can move it. `sleep` is the pause between calls to a
+// service that limits how often it may be called.
+export const clock = { now: () => Date.now(), sleep: (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)) };
+export const isoNow = () => new Date(clock.now()).toISOString();
+
+// Runs work that must not hold up or break the reply, such as linking a new row to its
+// person. With no background to hand it to (tests), it is awaited here instead.
+export async function later(background: Background | undefined, what: string, work: () => Promise<unknown>): Promise<void> {
+  const safe = (async () => {
+    try {
+      await work();
+    } catch (err) {
+      console.error(`[${what}] failed:`, err instanceof Error ? err.message.slice(0, 200) : "unknown");
+    }
+  })();
+  if (background) background.waitUntil(safe);
+  else await safe;
+}
 
 export const reply = (status: number, body: object) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });

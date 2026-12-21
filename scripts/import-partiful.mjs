@@ -1,6 +1,8 @@
-// Loads an event's Partiful guests into the D1 database, by hand, until the scheduled
-// sync Worker exists. Needs partiful-pp-cli signed in on this machine. Safe to re-run:
-// each guest updates their own row.
+// Loads an event's Partiful guests into the D1 database, by hand. The Worker's scheduled
+// sync (worker/sync-partiful.ts) normally does this. This is the fallback for when
+// Partiful's unofficial API stops working from the Worker. Needs partiful-pp-cli signed
+// in on this machine. Safe to re-run: each guest updates their own row, and the sync
+// gives new rows their person within a few minutes.
 //
 //   node scripts/import-partiful.mjs <partiful-event-id> <event-id> > /tmp/guests.sql
 //   wrangler d1 execute vibecodephilly --remote --file /tmp/guests.sql
