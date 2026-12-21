@@ -35,7 +35,7 @@ export async function guestCheckIn(eventId: string, input: DoorInput, ip: string
   const email = input.by === "name" ? null : cleanEmail(input.email);
   const name = input.by === "email" ? null : cleanName(input.name);
   if (input.by !== "name" && !email) return { state: "invalid", message: "That email doesn’t look right. Check it and try again." };
-  if (input.by !== "email" && !name) return { state: "invalid", message: "Add your full name to check in." };
+  if (input.by !== "email" && !name) return { state: "invalid", message: "Add your name to check in." };
 
   // One id for every attempt of this request, so a retry cannot check anyone in twice.
   const body = { checkInId: randomUUID(), by: input.by, ip, ...(email ? { email: email.email } : {}), ...(name ? { name } : {}) };

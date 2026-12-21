@@ -7,13 +7,14 @@ import { checkIn } from "./actions";
 
 type DoorEventView = { id: string; title: string; venue: string | null; when: string | null; day: string | null };
 type Welcome = Extract<DoorResult, { state: "in" }>;
-// Email first. If that finds nobody, the full name. If that finds nobody, name and
+// Email first. If that finds nobody, the name on the RSVP. If that finds nobody, name and
 // email as a guest who is not on the list.
 type Step = "email" | "name" | "walk_in";
 
 const copy: Record<Step, { title: string; lede: string }> = {
   email: { title: "", lede: "" },
-  name: { title: "We couldn’t find that email", lede: "Try the full name on your RSVP." },
+  // Many guests RSVP with a first name only, so ask for the name as they gave it.
+  name: { title: "We couldn’t find that email", lede: "Try your name exactly as it appears on your RSVP." },
   walk_in: { title: "Not on the list yet", lede: "No problem. Add your name and email and you’re in." },
 };
 
@@ -109,8 +110,8 @@ export function CheckIn({ event, guestList }: { event: DoorEventView; guestList:
 
         {step !== "email" && (
           <label className="field">
-            Full name
-            <input name="name" type="text" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" autoCapitalize="words" maxLength={200} placeholder="Jordan Smith" required enterKeyHint={step === "name" ? "go" : "next"} />
+            {step === "name" ? "Name on your RSVP" : "Full name"}
+            <input name="name" type="text" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" autoCapitalize="words" maxLength={200} placeholder="Your name" required enterKeyHint={step === "name" ? "go" : "next"} />
           </label>
         )}
         {step !== "name" && (
@@ -227,7 +228,9 @@ function Pass({ event, welcome }: { event: DoorEventView; welcome: Welcome }) {
           </div>
         </dl>
         <div className="pass-close">
-          <p className="pass-note">{welcome.returning ? "Good to have you back." : "Welcome to your first Vibe Code Philly event."}</p>
+          {/* Only "back" is ever claimed. Whether it is someone's first event cannot be
+              known for sure: events before the database existed left no record. */}
+          <p className="pass-note">{welcome.returning ? "Good to have you back." : "Glad you’re here. Enjoy the night."}</p>
           <svg className="pass-stamp" viewBox="0 0 120 120" aria-hidden="true">
             <defs>
               <path id="stamp-ring" d="M60 60m-43 0a43 43 0 1 1 86 0a43 43 0 1 1-86 0" />

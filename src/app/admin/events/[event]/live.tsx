@@ -161,6 +161,10 @@ export function Live({ eventId, role, initial }: { eventId: string; role: Role; 
   const statuses = [...new Set(snapshot.guests.map((g) => g.status))];
   const guests = snapshot.guests.filter((g) => matches(g) && (arrived === "all" || (arrived === "in") === isIn(g)) && (status === "any" || g.status === status));
   const walkIns = arrived === "out" || status !== "any" ? [] : snapshot.walkIns.filter((w) => matches(w) && saving[w.id] !== "out");
+  // "First time" is only worth showing when the records can tell guests apart. With
+  // no earlier events on record nobody is known to be returning, and tagging the whole
+  // room as first-timers would be wrong for every regular.
+  const knowsRegulars = snapshot.guests.some((g) => g.returning === true) || snapshot.walkIns.some((w) => w.returning === true);
   const { counts } = snapshot;
   const share = counts.expected ? Math.min(100, Math.round((counts.checkedIn / counts.expected) * 100)) : 0;
 
@@ -243,7 +247,7 @@ export function Live({ eventId, role, initial }: { eventId: string; role: Role; 
                     {title(guest.status)}
                   </span>
                   {guest.partySize > 1 && <span className="tag">Party of {guest.partySize}</span>}
-                  {guest.returning === false && <span className="tag" data-new>First time</span>}
+                  {guest.returning === false && knowsRegulars && <span className="tag" data-new>First time</span>}
                   {guest.returning === true && <span className="tag">Returning</span>}
                   <span className="desk-from">{platforms(guest.sources)}</span>
                 </span>
@@ -408,8 +412,8 @@ function GuestInsights({ eventId, id, name }: { eventId: string; id: string; nam
               <dd>{insights.eventsRsvped}</dd>
             </div>
             <div>
-              <dt>First event</dt>
-              <dd>{insights.firstEvent ? "Yes" : "No, returning"}</dd>
+              <dt>Earlier events on record</dt>
+              <dd>{insights.firstEvent ? "None" : "Yes, returning"}</dd>
             </div>
             <div>
               <dt>First seen</dt>

@@ -45,8 +45,8 @@ Both run on the same shape as the forms: browser, then the site's server code, t
 
 **Guest check-in** is at `/checkin/<event-id>`, reached from the QR code at the door (for example `/checkin/ai-holiday-soiree-2026-12-21`).
 
-1. The guest types the email they RSVPed with. If it matches a registration for that event, their arrival is recorded and they see a pass with their first name, party size and whether they have been before.
-2. If the email is not found, they can try their full name. It must match one guest exactly (ignoring capitals and extra spaces).
+1. The guest types the email they RSVPed with. If it matches a registration for that event, their arrival is recorded and they see a pass with their first name and party size, and a welcome back if they are known to have come before.
+2. If the email is not found, they can try their name as it appears on their RSVP. It must match one guest exactly (ignoring capitals and extra spaces).
 3. If that is not found either, they check in with a name and email and are recorded as a walk-in.
 
 Guests are not asked for a birthday. The table and the Worker endpoint for one exist (migration 0004, `worker/door.ts`) but nothing on the site calls them.
