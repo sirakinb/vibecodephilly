@@ -276,6 +276,7 @@ dialog[open] {animation:arrive .22s ease-out}
 .info #popup-body {display:grid; grid-template-columns:42% 1fr; align-items:stretch}
 .panel-image {height:100%; object-fit:cover; min-height:0; max-height:600px; filter:grayscale(1)}
 .panel-image.flyer {filter:none; object-fit:contain; background:#160f0c}
+.panel-image.in-color {filter:none}
 .panel-copy {align-self:center; padding:58px 42px 50px; letter-spacing:-.015em}
 .panel-copy .label {margin-bottom:15px; color:#c41b50}
 .panel-copy h2 {font-size:clamp(44px,4.5vw,64px); line-height:1.05}

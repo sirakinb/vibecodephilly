@@ -138,19 +138,6 @@ nav [aria-current]::after {transform:rotate(-3deg)}
 .event-grid .caption .label {color:#d6d5d4}
 .event-grid .venue {display:block; margin-top:.5em; color:#bfbfc2; font-size:clamp(14px,1.08vw,18px)}
 .event-grid .caption .icon {width:1.35em; height:1.35em}
-.flyer-cover {display:grid; place-items:center; width:100%; isolation:isolate; position:relative}
-.flyer-cover::before {
-  content:""; position:absolute; inset:-12%; z-index:-1; background:var(--poster) center / cover;
-  filter:blur(13px) brightness(.73) saturate(.76);
-}
-.event-grid .flyer-cover img {
-  position:absolute; width:auto; height:90%; transform:rotate(-5deg); background:white; padding:3px;
-  box-shadow:3px 6px 12px #0006;
-}
-#event-govjam .flyer-cover img {transform:rotate(4deg)}
-@media(hover:hover) {
-  .event-grid .album:hover .flyer-cover img, #event-govjam:hover .flyer-cover img {transform:rotate(0deg) scale(1.04)}
-}
 
 /* Showcase, talent and partner sections */
 .projects {grid-template-columns:repeat(2,minmax(0,1fr)); gap:4vw}

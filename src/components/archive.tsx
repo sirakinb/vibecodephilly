@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRef, useState, type CSSProperties } from "react";
+import { useRef, useState } from "react";
 import { events, type Album, type Gallery } from "@/data/site";
 import { Dialog } from "./panels";
 
@@ -81,8 +81,8 @@ function Viewer({ album, close }: { album: Gallery; close: () => void }) {
 
 function Card({ album, compact, hidden }: { album: Album; compact: boolean; hidden: boolean }) {
   const [open, setOpen] = useState(false);
-  const flyer = "poster" in album;
-  const label = flyer ? (album.id === "govjam" ? "Community" : "Meetup") : "Event " + pad(album.id);
+  const recap = "photo" in album;
+  const label = recap ? (album.id === "govjam" ? "Community" : "Meetup") : "Event " + pad(album.id);
   return (
     <>
       <button
@@ -94,10 +94,8 @@ function Card({ album, compact, hidden }: { album: Album; compact: boolean; hidd
         aria-label={`View ${album.title}, ${album.date}`}
       >
         <span className="cover">
-          {flyer ? (
-            <span className="flyer-cover" style={{ "--poster": `url("${album.poster}")` } as CSSProperties}>
-              <img src={album.poster} loading="lazy" alt="" />
-            </span>
+          {recap ? (
+            <img src={album.photo} loading="lazy" alt="" />
           ) : (
             album.frames
               .slice(0, album.clips ? 3 : 1)
@@ -106,14 +104,8 @@ function Card({ album, compact, hidden }: { album: Album; compact: boolean; hidd
               ))
           )}
           <span className="count">
-            {flyer ? (
-              "Flyer"
-            ) : (
-              <>
-                <Icon name={album.clips ? "play" : "photos"} />
-                {pad(album.frames.length)}
-              </>
-            )}
+            <Icon name={!recap && album.clips ? "play" : "photos"} />
+            {pad(recap ? 1 : album.frames.length)}
           </span>
         </span>
         <span className="caption">
@@ -126,9 +118,9 @@ function Card({ album, compact, hidden }: { album: Album; compact: boolean; hidd
         </span>
       </button>
       {open &&
-        (flyer ? (
+        (recap ? (
           <Dialog className="info event-info" onClose={() => setOpen(false)}>
-            <img src={album.poster} className="panel-image flyer" alt={album.title + " flyer"} />
+            <img src={album.photo} className="panel-image in-color" alt={"A photo from " + album.title} />
             <div className="panel-copy">
               <span className="label">{album.date}</span>
               <h2 id="popup-title">{album.title}</h2>

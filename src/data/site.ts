@@ -51,8 +51,9 @@ export const scheduled: Scheduled[] = [
 
 type EventInfo = { title: string; date: string; venue: string; post: string };
 export type Gallery = EventInfo & { id: number; frames: number[]; clips?: boolean };
-export type Flyer = EventInfo & { id: string; poster: string; summary: string };
-export type Album = Gallery | Flyer;
+// An event with one photo and a few words, where a gallery has a whole set.
+export type Recap = EventInfo & { id: string; photo: string; summary: string };
+export type Album = Gallery | Recap;
 const ig = "https://www.instagram.com/vibecodephilly/";
 export const events: Album[] = [
   {
@@ -60,7 +61,7 @@ export const events: Album[] = [
     title: "Brunch & Building",
     date: "Dec 12, 2026",
     venue: "iMunch Cafe",
-    poster: "/events/brunch.webp",
+    photo: "/events/brunch-photo.webp",
     post: ig + "p/DgxxKIBO48K/",
     summary: "A late-morning build session in Brewerytown with time for brunch, feedback, and project showcases.",
   },
@@ -69,7 +70,7 @@ export const events: Album[] = [
     title: "The Philadelphia GovJam 2026",
     date: "Dec 5–6, 2026",
     venue: "Community appearance",
-    poster: "/events/govjam.webp",
+    photo: "/events/govjam-photo.webp",
     post: ig + "reel/DgqAsYlBBwP/",
     summary:
       "Vibe Code Philly joined city staff, small business owners, and designers to prototype ways for local shops to reach new customers.",
@@ -79,7 +80,7 @@ export const events: Album[] = [
     title: "Breakfast & Building",
     date: "Nov 14, 2026",
     venue: "iMunch Cafe",
-    poster: "/breakfast-and-building.jpg",
+    photo: "/events/breakfast-photo.webp",
     post: ig + "reel/DfxWKLdAjvb/",
     summary:
       "The first morning meetup brought laptops, bagels, and open projects to iMunch Cafe. Everyone had a chance to get feedback over coffee.",
