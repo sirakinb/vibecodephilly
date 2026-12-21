@@ -2,9 +2,8 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { DoorInput, DoorResult } from "@/lib/door/checkin";
-import { MONTHS, clockTime } from "@/lib/door/format";
-import { daysIn } from "@/lib/door/rules";
-import { addBirthday, checkIn } from "./actions";
+import { clockTime } from "@/lib/door/format";
+import { checkIn } from "./actions";
 
 type DoorEventView = { id: string; title: string; venue: string | null; when: string | null; day: string | null };
 type Welcome = Extract<DoorResult, { state: "in" }>;
@@ -13,15 +12,15 @@ type Welcome = Extract<DoorResult, { state: "in" }>;
 type Step = "email" | "name" | "walk_in";
 
 const copy: Record<Step, { title: string; lede: string }> = {
-  email: { title: "", lede: "Check in with the email you used to RSVP." },
+  email: { title: "", lede: "" },
   name: { title: "We couldn’t find that email", lede: "Try the full name on your RSVP." },
   walk_in: { title: "Not on the list yet", lede: "No problem. Add your name and email and you’re in." },
 };
 
-function Arrow() {
+function Icon({ name }: { name: string }) {
   return (
     <svg className="icon" aria-hidden="true">
-      <use href="#right" />
+      <use href={`#${name}`} />
     </svg>
   );
 }
@@ -73,29 +72,40 @@ export function CheckIn({ event, guestList }: { event: DoorEventView; guestList:
 
   if (welcome) return <Pass event={event} welcome={welcome} />;
 
-  const open = !guestList && step === "walk_in";
-  const { title, lede } = open ? { title: "", lede: "Add your name and email and you’re in." } : copy[step];
+  // The opening screen: the event itself, then the first question.
+  const opening = step === "email" || !guestList;
+  const { title, lede } = opening ? { title: "", lede: step === "email" ? "" : "Add your name and email and you’re in." } : copy[step];
   return (
     <form ref={card} className="entry door-card" onSubmit={submit} noValidate aria-busy={pending}>
       <div className="door-step" key={step}>
-        {title ? (
-          <h1>{title}</h1>
-        ) : (
+        {opening ? (
           <div className="door-event">
+            <img className="door-art" src="/images/shake.webp" alt="" width="1402" height="1122" />
             <p className="label">
               <i></i> Check in
             </p>
             <h1>{event.title}</h1>
             {(event.when || event.venue) && (
-              <p className="door-when">
-                {event.when}
-                {event.when && event.venue && <br />}
-                {event.venue}
-              </p>
+              <ul className="door-when">
+                {event.when && (
+                  <li>
+                    <Icon name="clock" />
+                    {event.when}
+                  </li>
+                )}
+                {event.venue && (
+                  <li>
+                    <Icon name="pin" />
+                    {event.venue}
+                  </li>
+                )}
+              </ul>
             )}
           </div>
+        ) : (
+          <h1>{title}</h1>
         )}
-        <p className="door-lede">{lede}</p>
+        {lede && <p className="door-lede">{lede}</p>}
 
         {step !== "email" && (
           <label className="field">
@@ -105,8 +115,9 @@ export function CheckIn({ event, guestList }: { event: DoorEventView; guestList:
         )}
         {step !== "name" && (
           <label className="field">
-            Email
+            {step === "email" ? "Your email" : "Email"}
             <input name="email" type="email" inputMode="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" autoCapitalize="none" autoCorrect="off" spellCheck={false} maxLength={254} placeholder="you@email.com" required enterKeyHint="go" />
+            {step === "email" && <span className="door-hint">Use the one you RSVPed with.</span>}
           </label>
         )}
 
@@ -116,7 +127,7 @@ export function CheckIn({ event, guestList }: { event: DoorEventView; guestList:
           </p>
         )}
         <button type="submit" className="pill pink lift door-go" disabled={pending}>
-          {pending ? "Checking in…" : problem ? "Try again" : "Check in"} <Arrow />
+          {pending ? "Checking in…" : problem ? "Try again" : "Check in"} <Icon name="right" />
         </button>
         {step !== "email" && guestList && (
           <button
@@ -173,7 +184,7 @@ function Pass({ event, welcome }: { event: DoorEventView; welcome: Welcome }) {
           heart.style.top = `${from.top - frame.top + from.height / 2}px`;
           el.append(heart);
           const angle = (i / 9) * Math.PI * 2 + Math.random() * 0.5;
-          const reach = 70 + Math.random() * 60;
+          const reach = 80 + Math.random() * 70;
           const pop = heart.animate(
             [
               { transform: "translate(-50%, -50%) scale(0.2)", opacity: 0 },
@@ -195,26 +206,27 @@ function Pass({ event, welcome }: { event: DoorEventView; welcome: Welcome }) {
 
   const party = welcome.partySize > 1 ? `${welcome.partySize} people` : "Just you";
   return (
-    <>
-      <section className="pass" ref={pass} tabIndex={-1} role="status" aria-label={`${welcome.firstName}, you are checked in to ${event.title}`}>
-        <div className="pass-main">
-          <p className="label">
-            <i></i> {welcome.fresh ? "You’re in" : "You’re already checked in"}
-          </p>
-          <h1 className="pass-name" data-long={welcome.firstName.length > 8 || undefined}>
-            {welcome.firstName}
-          </h1>
-          <p className="pass-event">{event.title}</p>
-          <dl className="pass-facts">
-            <div>
-              <dt>Party</dt>
-              <dd>{party}</dd>
-            </div>
-            <div>
-              <dt>Checked in</dt>
-              <dd>{clockTime(welcome.checkedInAt)}</dd>
-            </div>
-          </dl>
+    <section className="pass" ref={pass} tabIndex={-1} role="status" aria-label={`${welcome.firstName}, you are checked in to ${event.title}`}>
+      <div className="pass-main">
+        <p className="label">
+          <i></i> {welcome.fresh ? "You’re in" : "You’re already checked in"}
+        </p>
+        <h1 className="pass-name" data-long={welcome.firstName.length > 8 || undefined}>
+          {welcome.firstName}
+        </h1>
+        <p className="pass-event">{event.title}</p>
+        {event.venue && <p className="pass-venue">{event.venue}</p>}
+        <dl className="pass-facts">
+          <div>
+            <dt>Party</dt>
+            <dd>{party}</dd>
+          </div>
+          <div>
+            <dt>Checked in</dt>
+            <dd>{clockTime(welcome.checkedInAt)}</dd>
+          </div>
+        </dl>
+        <div className="pass-close">
           <p className="pass-note">{welcome.returning ? "Good to have you back." : "Welcome to your first Vibe Code Philly event."}</p>
           <svg className="pass-stamp" viewBox="0 0 120 120" aria-hidden="true">
             <defs>
@@ -241,95 +253,12 @@ function Pass({ event, welcome }: { event: DoorEventView; welcome: Welcome }) {
             )}
           </svg>
         </div>
-        <div className="pass-tear" aria-hidden="true"></div>
-        <p className="pass-foot">
-          Show this screen at the door
-          <span className="pass-clock" ref={clock}></span>
-        </p>
-      </section>
-      {welcome.askBirthday && welcome.checkInId && <Birthday eventId={event.id} checkInId={welcome.checkInId} />}
-    </>
-  );
-}
-
-// Optional, and one tap to skip. Month and day only.
-function Birthday({ eventId, checkInId }: { eventId: string; checkInId: string }) {
-  const [month, setMonth] = useState(0);
-  const [day, setDay] = useState(0);
-  const [state, setState] = useState<"asking" | "saving" | "saved" | "skipped" | "failed">("asking");
-  if (state === "skipped") return null;
-  if (state === "saved")
-    return (
-      <div className="entry door-card door-birthday" role="status">
-        <p className="door-lede">Saved. Expect a note on the day.</p>
       </div>
-    );
-
-  async function save(e: FormEvent) {
-    e.preventDefault();
-    if (state === "saving" || !month || !day) return;
-    setState("saving");
-    try {
-      setState((await addBirthday(eventId, checkInId, month, day)).ok ? "saved" : "failed");
-    } catch {
-      setState("failed");
-    }
-  }
-  return (
-    <form className="entry door-card door-birthday" onSubmit={save}>
-      <div>
-        <h2>Add your birthday?</h2>
-        <p className="door-lede">Month and day only. We’ll send you a note.</p>
-      </div>
-      <div className="door-date">
-        <label className="field">
-          Month
-          <select
-            value={month}
-            onChange={(e) => {
-              const next = Number(e.target.value);
-              setMonth(next);
-              if (day > daysIn(next)) setDay(0);
-            }}
-            required
-          >
-            <option value={0} disabled>
-              Month
-            </option>
-            {MONTHS.map((label, i) => (
-              <option key={label} value={i + 1}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="field">
-          Day
-          <select value={day} onChange={(e) => setDay(Number(e.target.value))} required>
-            <option value={0} disabled>
-              Day
-            </option>
-            {Array.from({ length: month ? daysIn(month) : 31 }, (_, i) => (
-              <option key={i} value={i + 1}>
-                {i + 1}
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
-      {state === "failed" && (
-        <p className="door-problem" role="alert">
-          That didn’t save. Try once more, or skip it.
-        </p>
-      )}
-      <div className="door-choice">
-        <button type="submit" className="pill dark" disabled={state === "saving" || !month || !day}>
-          {state === "saving" ? "Saving…" : "Save birthday"}
-        </button>
-        <button type="button" className="door-alt" onClick={() => setState("skipped")}>
-          No thanks
-        </button>
-      </div>
-    </form>
+      <div className="pass-tear" aria-hidden="true"></div>
+      <p className="pass-foot">
+        Show this screen at the door
+        <span className="pass-clock" ref={clock}></span>
+      </p>
+    </section>
   );
 }

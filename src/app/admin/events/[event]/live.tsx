@@ -8,10 +8,12 @@ import type { Role } from "@/lib/door/rules";
 import type { GuestRow, Insights, Snapshot, WalkInRow } from "@/lib/door/types";
 import { staffCheckIn, staffFind, staffInsights, staffUndo, staffWalkIn, type StaffResult } from "../../actions";
 
-// How often a screen asks whether anything changed, and how often it reloads the whole
-// list regardless (which is what picks up RSVPs imported during the event).
+// How often a screen asks whether anything changed (one small row each time), and how
+// often it reloads the whole list regardless, which is what picks up RSVPs imported
+// during the event. The full reload is the costly one: it reads every registration, so
+// it runs every five minutes. Any check-in or undo reloads the list at once anyway.
 const BEAT_MS = 4000;
-const FULL_EVERY = 15;
+const FULL_EVERY = 75;
 
 const title = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
 const platforms = (sources: string[]) => sources.map(title).join(" and ");
@@ -417,10 +419,14 @@ function GuestInsights({ eventId, id, name }: { eventId: string; id: string; nam
               <dt>Email list</dt>
               <dd>{insights.emailList.unsubscribed ? "Unsubscribed" : insights.emailList.onList ? "On the list" : "Not on the list"}</dd>
             </div>
-            <div>
-              <dt>Birthday</dt>
-              <dd>{insights.birthday ? `${MONTHS[insights.birthday.month - 1]} ${insights.birthday.day}` : "Not given"}</dd>
-            </div>
+            {insights.birthday && (
+              <div>
+                <dt>Birthday</dt>
+                <dd>
+                  {MONTHS[insights.birthday.month - 1]} {insights.birthday.day}
+                </dd>
+              </div>
+            )}
           </dl>
 
           {insights.answers.length > 0 && (

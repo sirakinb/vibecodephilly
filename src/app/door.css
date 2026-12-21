@@ -45,36 +45,57 @@ body:has(.door-page) > .skip {display:none}
   transform:scaleY(0); transform-origin:50% 100%; transition:transform .5s cubic-bezier(.2,.8,.2,1);
 }
 .door:has(.pass)::before {transform:none}
-.door-top {margin-bottom:clamp(20px,6vw,38px)}
+.door-top {margin-bottom:clamp(16px,4.6vw,30px)}
 .door-top img {width:78px}
 .door-card {width:min(100%,440px)}
-.door-step {display:grid; grid-template-columns:minmax(0,1fr); gap:20px; animation:door-step .3s cubic-bezier(.2,.8,.2,1) both}
+.entry.door-card {padding:clamp(22px,6vw,34px) clamp(18px,5.4vw,30px) clamp(24px,6.6vw,36px)}
+/* The animation lets go when it ends, so the art below can blend into the card. */
+.door-step {display:grid; grid-template-columns:minmax(0,1fr); gap:22px; animation:door-step .3s cubic-bezier(.2,.8,.2,1) backwards}
 @keyframes door-step {from {opacity:0; transform:translateX(16px)}}
+/* The site's own poster art opens the card. It shrinks on short screens so the email
+   field and the button stay in view without scrolling. */
+.door-art {
+  width:auto; height:clamp(92px,19vh,172px); margin:-2px auto 18px;
+  mix-blend-mode:multiply; filter:hue-rotate(9deg);
+}
 .door-event .label {color:var(--ink-pink); margin-bottom:12px}
-.door-when {margin-top:10px; font-weight:520; font-size:16px; line-height:1.45; color:var(--muted)}
+.door-page .door-event h1 {font-size:clamp(30px,8.4vw,38px); line-height:1.08}
+.door-when {list-style:none; padding:0; margin:16px 0 0; display:grid; gap:9px; font-weight:560; font-size:16px; line-height:1.35; letter-spacing:-.02em}
+.door-when li {display:flex; align-items:flex-start; gap:10px}
+.door-when .icon {width:1.25em; height:1.25em; margin-top:.05em; color:#e42061; stroke-width:2}
+.door .door-card input[name] {padding:1.02em 1.05em; font-size:17px; border-radius:10px}
+.door-hint {display:block; margin-top:9px; font-weight:480; font-size:14px; letter-spacing:0; color:var(--muted)}
+.door .door-go {height:3.5em}
 
 /* The pass */
 .pass {
-  position:relative; width:min(100%,420px); background:var(--paper); border:var(--rule); border-radius:18px;
-  box-shadow:7px 7px 0 var(--black);
+  position:relative; display:flex; flex-direction:column; width:min(100%,420px);
+  min-height:clamp(430px,calc(100vh - 200px),560px); min-height:clamp(430px,calc(100dvh - 200px),560px);
+  background:var(--paper); border:var(--rule); border-radius:18px; box-shadow:7px 7px 0 var(--black);
   animation:pass-in .6s cubic-bezier(.2,.9,.25,1.12) .1s both;
 }
 @keyframes pass-in {from {opacity:0; transform:translateY(60px) rotate(-3deg)}}
-.pass-main {position:relative; padding:24px 24px 26px; animation:pass-thump .26s ease-out .86s both}
+.pass-main {
+  position:relative; flex:1; display:flex; flex-direction:column; padding:28px 26px 24px;
+  animation:pass-thump .26s ease-out .86s;
+}
 @keyframes pass-thump {35% {transform:translateY(3px)}}
 .pass .label {color:var(--ink-pink)}
 .door-page .pass-name {
-  font:400 clamp(60px,19vw,86px)/.96 var(--display); text-transform:uppercase; letter-spacing:-.018em;
-  margin-top:.2em; overflow-wrap:anywhere; filter:url(#ink);
+  font:400 clamp(68px,22vw,104px)/.94 var(--display); text-transform:uppercase; letter-spacing:-.018em;
+  margin-top:.22em; overflow-wrap:anywhere; filter:url(#ink);
 }
-.door-page .pass-name[data-long] {font-size:clamp(40px,12vw,58px)}
-.pass-event {margin-top:12px; font-weight:730; font-size:20px; line-height:1.2; letter-spacing:-.035em}
-.pass-facts {display:flex; gap:28px; margin:18px 0 0}
+.door-page .pass-name[data-long] {font-size:clamp(42px,13vw,62px)}
+.pass-event {margin-top:16px; font-weight:730; font-size:22px; line-height:1.18; letter-spacing:-.035em}
+.pass-venue {margin-top:5px; font-weight:520; font-size:15px; line-height:1.35; color:var(--muted)}
+.pass-facts {display:flex; gap:34px; margin:26px 0 0}
 .pass-facts dt, .desk-facts dt {font:650 11px/1.4 var(--mono); letter-spacing:.085em; text-transform:uppercase; color:var(--muted)}
-.pass-facts dd {margin:3px 0 0; font-weight:730; font-size:18px; letter-spacing:-.03em}
-.pass-note {margin-top:18px; max-width:11.5em; font-weight:520; font-size:16px; line-height:1.4}
+.pass-facts dd {margin:4px 0 0; font-weight:730; font-size:20px; letter-spacing:-.03em}
+/* The welcome and the stamp sit at the foot of the pass, however tall it is. */
+.pass-close {margin-top:auto; padding-top:26px; display:flex; align-items:flex-end; justify-content:space-between; gap:10px}
+.pass-note {max-width:9.6em; padding-bottom:6px; font-weight:520; font-size:17px; line-height:1.4}
 .pass-stamp {
-  position:absolute; right:16px; bottom:16px; width:112px; height:112px; color:var(--pink);
+  flex:none; width:138px; height:138px; margin:0 -8px -4px 0; color:var(--pink);
   transform:rotate(-12deg); mix-blend-mode:multiply;
   animation:pass-stamp .2s cubic-bezier(.55,0,.9,.45) .68s both;
 }
@@ -100,13 +121,9 @@ body:has(.door-page) > .skip {display:none}
 .pass-tear::after {right:-30px; clip-path:inset(-2px 50% -2px -2px)}
 .pass-foot {
   display:flex; justify-content:space-between; align-items:center; gap:12px;
-  padding:15px 24px 17px; font-weight:680; font-size:14px;
+  padding:17px 26px 19px; font-weight:680; font-size:15px;
 }
 .pass-clock {font:650 13px var(--mono); font-variant-numeric:tabular-nums; white-space:nowrap}
-.door-birthday {margin-top:30px; gap:18px; animation:door-step .4s ease-out 1.3s both}
-.door-date {display:grid; grid-template-columns:1.5fr 1fr; gap:12px}
-.door-choice {display:flex; align-items:center; gap:18px}
-.door-choice .pill {font-size:16px}
 
 /* Admin portal -------------------------------------------------------------------- */
 .desk {min-height:100vh; min-height:100dvh; padding:0 clamp(14px,3.4vw,40px) 72px}
@@ -268,11 +285,11 @@ button.desk-name {text-decoration:underline 1.5px; text-underline-offset:4px; te
   .desk-facts {gap:14px 16px}
 }
 @media (max-width:380px) {
-  .entry.door-card {padding:20px 16px}
-  .pass-main {padding:20px 18px 22px}
-  .pass-foot {padding-inline:18px; font-size:13px}
-  .pass-stamp {width:96px; height:96px; right:12px; bottom:12px}
-  .pass-facts {gap:20px}
+  .pass-main {padding:22px 20px 20px}
+  .pass-foot {padding-inline:20px; font-size:13px}
+  .pass-stamp {width:118px; height:118px}
+  .pass-facts {gap:24px}
+  .pass-note {font-size:16px}
   .desk .pill.desk-check {padding:0 1.05em; font-size:15px}
 }
 @media print {

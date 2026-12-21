@@ -48,17 +48,20 @@ Both run on the same shape as the forms: browser, then the site's server code, t
 1. The guest types the email they RSVPed with. If it matches a registration for that event, their arrival is recorded and they see a pass with their first name, party size and whether they have been before.
 2. If the email is not found, they can try their full name. It must match one guest exactly (ignoring capitals and extra spaces).
 3. If that is not found either, they check in with a name and email and are recorded as a walk-in.
-4. After checking in they can add a birthday (month and day), or skip it in one tap.
+
+Guests are not asked for a birthday. The table and the Worker endpoint for one exist (migration 0004, `worker/door.ts`) but nothing on the site calls them.
 
 A person with both a Partiful and an Eventbrite RSVP is one guest, and anyone is checked in once per event however many times or devices they try. Guests who said maybe, declined or cancelled can still check in; staff see how they RSVPed. A reply never describes anyone but the person checking in, and a lookup that finds nobody says only that.
 
 **The admin portal** is at `/admin`. Staff sign in at `/admin/login` with a passcode. There are three kinds of login:
 
-- `master`: every event, plus private guest details (email, birthday, answers, website forms and history across events)
+- `master`: every event, plus private guest details (email, answers, website forms and history across events)
 - `events`: every event, door view only
 - `event`: one event, door view only
 
 The door view (`/admin/events/<event-id>`) shows who is expected and who is in, with search, filters, one-tap check-in and undo, and walk-ins. It checks for changes every few seconds, so several devices stay in step. The same page has the guest check-in link, its QR code and a printable sign (`/admin/events/<event-id>/sign`).
+
+Wrong passcodes and failed lookups are counted per visitor. vibecodephl.com reaches Vercel through Cloudflare, so the visitor's address is read from Cloudflare's `CF-Connecting-IP` header, and only when the request really came from Cloudflare (`src/lib/door/caller.ts`).
 
 A session lasts 12 hours and is kept in a signed cookie. The Worker also looks the login up on every request, so a revoked login stops working at once.
 
@@ -83,7 +86,7 @@ Each run shows a passcode once in the terminal. Only a salted hash goes into the
 wrangler d1 execute vibecodephilly --remote --command "UPDATE admin_logins SET revoked_at = datetime('now') WHERE id = '<id>'"
 ```
 
-The event must exist in the `events` table and its guests in `registrations` (see `scripts/import-partiful.mjs` and `scripts/import-eventbrite.mjs`). RSVPs imported while the door is open show up on staff screens within a minute.
+The event must exist in the `events` table and its guests in `registrations` (see `scripts/import-partiful.mjs` and `scripts/import-eventbrite.mjs`). RSVPs imported while the door is open show up on staff screens at the next check-in, or within five minutes.
 
 To try it locally, run the Worker as described above, add `ADMIN_SESSION_SECRET` to `.env.local`, and create a login with `--local` in place of `--remote`.
 

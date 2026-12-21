@@ -1,13 +1,13 @@
 // What the website's server reads off the incoming request for the door and the admin
 // portal. Next.js only: this file uses next/headers.
 import { headers } from "next/headers";
+import { clientIp } from "./caller";
 
-// The visitor's address as the hosting platform reports it, used only to count
-// attempts (the Worker stores a hash of it, never the address).
+// The visitor's own address, used only to count attempts (the Worker stores a hash of
+// it, never the address). See caller.ts for how it is worked out behind Cloudflare.
 export async function callerIp(): Promise<string | null> {
   const list = await headers();
-  const ip = list.get("x-real-ip") ?? list.get("x-forwarded-for")?.split(",")[0];
-  return ip?.trim().slice(0, 100) || null;
+  return clientIp((name) => list.get(name));
 }
 
 // The address this site is being visited at, for links that are printed or scanned.
