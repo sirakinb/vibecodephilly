@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { buildSql } from "../scripts/import-partiful.mjs";
+import { buildSql as buildEmailSql } from "../scripts/import-resend.mjs";
 import { toRegistrations } from "../src/lib/events/partiful.ts";
 import { openDb, rows } from "./helpers.mjs";
 
@@ -70,6 +71,23 @@ test("the import loads every guest, and running it again updates instead of dupl
   const after = rows(db, "SELECT id, status, party_size, first_synced_at, last_synced_at FROM registrations WHERE external_id = 'g1'")[0];
   assert.deepEqual(after, { id: before.id, status: "declined", party_size: 1, first_synced_at: NOW, last_synced_at: later });
   assert.equal(rows(db, "SELECT count(*) AS n FROM registrations")[0].n, 3);
+});
+
+test("the Resend backfill fills the email list, and an unsubscribe always wins", () => {
+  const db = openDb();
+  const contact = (over = {}) => ({ id: "c1", email: "Dana@Example.com", first_name: "Dana", last_name: "O'Brien", unsubscribed: false, created_at: "2026-03-21 10:00:00+00", ...over });
+  db.exec(buildEmailSql([contact(), contact({ id: "c2", email: "lee@example.com", first_name: null, last_name: "", unsubscribed: true }), contact({ id: "c3", email: "dana@example.com" }), contact({ id: "c4", email: "not an email" })], NOW));
+
+  const list = () => rows(db, "SELECT email_normalized, first_name, last_name, unsubscribed, source, resend_contact_id FROM email_contacts ORDER BY email_normalized");
+  assert.deepEqual(list(), [
+    { email_normalized: "dana@example.com", first_name: "Dana", last_name: "O'Brien", unsubscribed: 0, source: "resend", resend_contact_id: "c1" },
+    { email_normalized: "lee@example.com", first_name: null, last_name: null, unsubscribed: 1, source: "resend", resend_contact_id: "c2" },
+  ]);
+
+  // A later run: Dana has unsubscribed, Lee shows as subscribed again and Resend lost Dana's name.
+  db.exec(buildEmailSql([contact({ unsubscribed: true, first_name: null }), contact({ id: "c2", email: "lee@example.com", first_name: "Lee", unsubscribed: false })], "2026-12-21T09:00:00.000Z"));
+  assert.deepEqual(list().map((c) => [c.first_name, c.unsubscribed]), [["Dana", 1], ["Lee", 1]]);
+  assert.equal(rows(db, "SELECT count(*) AS n FROM email_contacts")[0].n, 2);
 });
 
 test("the database keeps registrations and check-ins consistent", () => {
