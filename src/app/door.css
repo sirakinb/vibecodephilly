@@ -295,8 +295,10 @@ button.desk-name {text-decoration:underline 1.5px; text-underline-offset:4px; te
 @media print {
   @page {margin:12mm}
   body::after, .sign-tools {display:none !important}
+  /* Plain white paper, even when the browser prints backgrounds. */
+  :root:has(.sign), body:has(.sign) {background:#fff}
   .sign {min-height:0; padding:0}
-  .sign-sheet {width:100%; border:0; box-shadow:none; padding:0; break-inside:avoid}
+  .sign-sheet {width:100%; border:0; border-radius:0; box-shadow:none; padding:0; break-inside:avoid}
   .sign .qr {width:120mm}
   .door-page.sign h1 {font-size:64pt}
   .sign-event {font-size:20pt}
