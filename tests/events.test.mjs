@@ -1,0 +1,93 @@
+// Event registrations: mapping Partiful's guest data and loading it into the database.
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { buildSql } from "../scripts/import-partiful.mjs";
+import { toRegistrations } from "../src/lib/events/partiful.ts";
+import { openDb, rows } from "./helpers.mjs";
+
+const NOW = "2026-12-20T22:00:00.000Z";
+const guests = [
+  { id: "g1", name: "  Dana O'Brien ", status: "GOING", count: 2, plusOnes: 0, rsvpDate: "2026-12-10T15:00:00.000Z", userId: "u1", rsvpMessage: "Can't wait" },
+  { id: "g2", name: "Lee Park", status: "SENT", count: 1, userId: "u2" },
+  { id: "g3", name: "", status: "SOMETHING_NEW", count: 0 },
+];
+const responses = [
+  {
+    guestId: "g1",
+    email: "Dana@Example.com",
+    answers: [
+      { questionId: "q1", question: "What is your email address?", type: "text", answer: "Dana@Example.com" },
+      { questionId: "q2", question: "What are you building?", type: "text", answer: "It's a 'quoted'; DROP TABLE registrations;-- thing" },
+      { questionId: "q3", question: "Instagram?", type: "text", answer: "" },
+    ],
+  },
+  { guestId: "g2", email: "not-an-email", answers: [] },
+];
+
+const withEvent = () => {
+  const db = openDb();
+  db.prepare("INSERT INTO events (id, title, partiful_event_id, created_at) VALUES ('soiree', 'AI Holiday Soirée', 'p1', ?)").run(NOW);
+  return db;
+};
+
+test("Partiful guests and their answers become registrations", () => {
+  const [dana, lee, unnamed] = toRegistrations(guests, responses);
+  assert.deepEqual(dana, {
+    source: "partiful",
+    externalId: "g1",
+    externalUserId: "u1",
+    name: "Dana O'Brien",
+    email: "Dana@Example.com",
+    emailNormalized: "dana@example.com",
+    status: "going",
+    partySize: 2,
+    answers: [
+      { questionId: "q1", question: "What is your email address?", answer: "Dana@Example.com" },
+      { questionId: "q2", question: "What are you building?", answer: "It's a 'quoted'; DROP TABLE registrations;-- thing" },
+    ],
+    note: "Can't wait",
+    registeredAt: "2026-12-10T15:00:00.000Z",
+  });
+  // Invited but not answered, and an address that is not an email.
+  assert.deepEqual([lee.status, lee.email, lee.partySize, lee.answers, lee.note, lee.registeredAt], ["invited", null, 1, [], null, null]);
+  // A status Partiful adds later is kept, and a blank name still gets a row.
+  assert.deepEqual([unnamed.status, unnamed.name, unnamed.partySize], ["something_new", "Guest", 1]);
+});
+
+test("the import loads every guest, and running it again updates instead of duplicating", () => {
+  const db = withEvent();
+  db.exec(buildSql("soiree", toRegistrations(guests, responses), NOW));
+  assert.equal(rows(db, "SELECT count(*) AS n FROM registrations")[0].n, 3);
+
+  const [dana] = rows(db, "SELECT name, email_normalized, status, party_size, answers, note FROM registrations WHERE external_id = 'g1'");
+  assert.equal(dana.name, "Dana O'Brien");
+  assert.equal(JSON.parse(dana.answers)[1].answer, "It's a 'quoted'; DROP TABLE registrations;-- thing");
+
+  // Dana changes her RSVP; the next import moves her row and keeps its id and first-seen time.
+  const before = rows(db, "SELECT id, first_synced_at FROM registrations WHERE external_id = 'g1'")[0];
+  const later = "2026-12-21T09:00:00.000Z";
+  db.exec(buildSql("soiree", toRegistrations([{ ...guests[0], status: "DECLINED", count: 1 }, guests[1], guests[2]], responses), later));
+  const after = rows(db, "SELECT id, status, party_size, first_synced_at, last_synced_at FROM registrations WHERE external_id = 'g1'")[0];
+  assert.deepEqual(after, { id: before.id, status: "declined", party_size: 1, first_synced_at: NOW, last_synced_at: later });
+  assert.equal(rows(db, "SELECT count(*) AS n FROM registrations")[0].n, 3);
+});
+
+test("the database keeps registrations and check-ins consistent", () => {
+  const db = withEvent();
+  db.exec(buildSql("soiree", toRegistrations(guests, responses), NOW));
+  const { id } = rows(db, "SELECT id FROM registrations WHERE external_id = 'g1'")[0];
+  const checkIn = (over = {}) => {
+    const row = { id: crypto.randomUUID(), event_id: "soiree", registration_id: id, name: "Dana O'Brien", method: "self", checked_in_at: NOW, ...over };
+    db.prepare(`INSERT INTO check_ins (${Object.keys(row).join(", ")}) VALUES (${Object.keys(row).map(() => "?").join(", ")})`).run(...Object.values(row));
+  };
+
+  assert.throws(() => db.exec(buildSql("no-such-event", toRegistrations(guests, responses), NOW)), /FOREIGN KEY/);
+  checkIn();
+  assert.throws(() => checkIn(), /UNIQUE/, "a registration checks in once");
+  assert.throws(() => checkIn({ registration_id: "nope" }), /FOREIGN KEY/);
+  assert.throws(() => checkIn({ registration_id: null, method: "magic" }), /CHECK/);
+  // Walk-ins without an RSVP can check in, as many as arrive.
+  checkIn({ registration_id: null, name: "Walk-in One", method: "staff" });
+  checkIn({ registration_id: null, name: "Walk-in Two", method: "staff" });
+  assert.equal(rows(db, "SELECT count(*) AS n FROM check_ins")[0].n, 3);
+});
