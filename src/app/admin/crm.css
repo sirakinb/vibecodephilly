@@ -322,7 +322,9 @@
   /* An event: its title, its three counts, guest check-in, then where to go. */
   .crm-events tr {display:grid; border-bottom:1px solid var(--line)}
   .crm-events tbody th {font-size:18px; line-height:1.3; overflow-wrap:anywhere}
-  .crm-events tbody th a {display:inline-block; margin-block:-11px; padding-block:11px}
+  .crm-events tbody th a {display:inline-block; min-width:44px; margin-block:-11px; padding-block:11px}
+  /* A short name is still a full-sized thing to press. */
+  .crm-activity td a {min-width:44px}
   .crm-events .num {padding:0; text-align:left; font-size:22px; font-weight:730; letter-spacing:-.035em; line-height:1.15}
   .crm-events .num::before, .crm-cell-door::before {content:attr(data-label); display:block; margin:0 0 2px}
   .door-page.crm .crm-switch select {

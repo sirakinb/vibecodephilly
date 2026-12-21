@@ -82,12 +82,12 @@
 @media (max-width:640px), (pointer:coarse) {
   .forms-tabs {gap:8px}
   .forms-tabs a, .forms-button, .forms-open {height:44px; padding:0 18px; font-size:14.5px}
-  .forms-who a {margin-block:-12px; padding-block:12px}
+  .forms-who a {min-width:44px; margin-block:-12px; padding-block:12px}
   .forms-who span, .forms-kind, .forms-glance dt {font-size:13px}
   .forms-answers > div {padding:12px 0}
   /* A link out gets a line of its own height to be pressed in, so two links never
      share a fingertip. */
-  .forms-out {display:inline-block; margin-block:-12px; padding-block:12px}
+  .forms-out {display:inline-block; min-width:44px; margin-block:-12px; padding-block:12px}
   .forms-glance > div:has(.forms-out) {align-items:center; min-height:44px}
   .forms-glance dd:has(.forms-out) {display:block; overflow:visible}
 }

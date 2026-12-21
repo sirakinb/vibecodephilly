@@ -336,7 +336,8 @@ button.desk-name {text-decoration:underline 1.5px; text-underline-offset:4px; te
   /* The list. Rows off the screen are not drawn until they are needed, so a long
      list scrolls as easily as a short one. */
   .desk-row {content-visibility:auto; contain-intrinsic-size:auto 96px}
-  button.desk-name {margin-block:-12px; padding-block:12px; text-align:left}
+  /* A short name is still a full-sized thing to press. */
+  button.desk-name {min-width:44px; margin-block:-12px; padding-block:12px; text-align:left}
   .desk-sign .pill, .desk .pill.desk-small {height:44px}
   .desk-dialog .close {top:10px; right:10px; width:44px; height:44px}
   .sign-tools .text-link {min-height:44px}
