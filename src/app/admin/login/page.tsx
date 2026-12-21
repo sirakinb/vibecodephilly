@@ -10,7 +10,7 @@ export const metadata: Metadata = { title: "Sign in", robots: { index: false, fo
 export default async function Page() {
   const session = await currentSession();
   return (
-    <AdminShell>
+    <AdminShell bare>
       <div className="desk-narrow">
         <LoginForm />
         {session && (

@@ -6,26 +6,29 @@ import { logout } from "./actions";
 const access = { master: "Full access", events: "All events", event: "This event" };
 
 // The frame around every admin screen. The site's own navigation and footer are hidden
-// on these pages (see door.css).
-export function AdminShell({ session, children }: { session?: Session; children: ReactNode }) {
+// on these pages (see door.css). `bare` leaves out the bar at the top, for the sign-in
+// page, where the logo is on the card itself.
+export function AdminShell({ session, bare, children }: { session?: Session; bare?: boolean; children: ReactNode }) {
   return (
-    <div className="door-page desk">
-      <div className="desk-top">
-        <Link href={session ? "/admin" : "/"} prefetch={false} className="desk-logo" aria-label={session ? "All events" : "Vibe Code Philly home"}>
-          <img src="/images/wordmark.png" alt="Vibe Code Philly" width="596" height="336" />
-        </Link>
-        {session && (
-          <form action={logout} className="desk-who">
-            <span>
-              <b>{session.label}</b>
-              <small>{access[session.role]}</small>
-            </span>
-            <button type="submit" className="pill desk-out">
-              Log out
-            </button>
-          </form>
-        )}
-      </div>
+    <div className={bare ? "door-page desk desk-bare" : "door-page desk"}>
+      {!bare && (
+        <div className="desk-top">
+          <Link href={session ? "/admin" : "/"} prefetch={false} className="desk-logo" aria-label={session ? "All events" : "Vibe Code Philly home"}>
+            <img src="/images/wordmark.png" alt="Vibe Code Philly" width="596" height="336" />
+          </Link>
+          {session && (
+            <form action={logout} className="desk-who">
+              <span>
+                <b>{session.label}</b>
+                <small>{access[session.role]}</small>
+              </span>
+              <button type="submit" className="pill desk-out">
+                Log out
+              </button>
+            </form>
+          )}
+        </div>
+      )}
       {children}
     </div>
   );
