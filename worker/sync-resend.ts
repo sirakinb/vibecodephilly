@@ -102,11 +102,15 @@ const APPLY = `
 // A Resend id belongs to one address. If Resend now gives an id we hold to a different
 // address, the address we had it under is no longer there: its id is let go and it
 // waits to be sent again, so one odd contact cannot stop every later pull or push. `?1`
-// is a JSON list of {key, id}.
+// is a JSON list of {key, id}. Each contact in the reply is looked up once by its id
+// (CROSS JOIN keeps that order): searching the whole reply for every row instead read
+// the list times itself, which used up the database's daily allowance.
 const RELEASE = `
   UPDATE email_contacts SET resend_contact_id = NULL, resend_synced_at = NULL, updated_at = ?2
-  WHERE resend_contact_id IN (SELECT json_extract(value, '$.id') FROM json_each(?1))
-    AND email_normalized <> (SELECT json_extract(j.value, '$.key') FROM json_each(?1) j WHERE json_extract(j.value, '$.id') = email_contacts.resend_contact_id)`;
+  WHERE email_normalized IN (
+    SELECT c.email_normalized FROM json_each(?1) j
+    CROSS JOIN email_contacts c ON c.resend_contact_id = json_extract(j.value, '$.id')
+    WHERE c.email_normalized <> json_extract(j.value, '$.key'))`;
 
 const TALLY = `
   SELECT
