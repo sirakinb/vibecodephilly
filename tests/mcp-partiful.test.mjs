@@ -98,7 +98,7 @@ test("with no Partiful sign-in stored, every tool says so and asks nothing of an
     for (const [name, args] of [
       ["partiful_list_events", {}],
       ["partiful_get_event", { partiful_event_id: SOIREE }],
-      ["partiful_create_event", { title: "Pizza night", starts_at: "2027-01-15T18:30" }],
+      ["partiful_create_event", { title: "Pizza night", starts_at: "2027-01-15T18:30", confirm: true }],
       ["partiful_update_event", { partiful_event_id: SOIREE, title: "New" }],
       ["partiful_publish_event", { partiful_event_id: DRAFT, confirm: true }],
     ]) {
@@ -206,15 +206,15 @@ test("partiful_get_event: the host's view, with the newest questions and counts 
   for (const id of ["", "short", "https://partiful.com/u/someone", 7, "has spaces in it!!"]) assert.match((await run("partiful_get_event", { partiful_event_id: id })).error, /Partiful id or its partiful\.com/);
 });
 
-test("partiful_create_event: a draft made the way partiful.com makes one", async () => {
+test("partiful_create_event: asks for a yes, then makes the event, which Partiful puts live at once", async () => {
   const { run, state, sent, audits, partiful } = await setup();
-  const made = await run("partiful_create_event", { title: "  Pizza night ", starts_at: "2027-01-15T18:30", ends_at: "2027-01-15 21:00", location: "1 Example St, Philadelphia, PA", description: "Bring a laptop.\n\n" });
+  const made = await run("partiful_create_event", { confirm: true, title: "  Pizza night ", starts_at: "2027-01-15T18:30", ends_at: "2027-01-15 21:00", location: "1 Example St, Philadelphia, PA", description: "Bring a laptop.\n\n" });
   const id = made.partiful_event_id;
   assert.deepEqual(made, {
     created: true,
     partiful_event_id: id,
     title: "Pizza night",
-    status: "draft",
+    status: "published",
     starts_at: "2027-01-15T23:30:00.000Z",
     ends_at: "2027-01-16T02:00:00.000Z",
     timezone: "America/New_York",
@@ -222,7 +222,7 @@ test("partiful_create_event: a draft made the way partiful.com makes one", async
     location: "1 Example St, Philadelphia, PA",
     next: made.next,
   });
-  assert.match(made.next, /draft.*partiful_publish_event.*run_sync source partiful/s);
+  assert.match(made.next, /live at its link now.*Nobody has been invited.*run_sync source partiful/s);
   assert.deepEqual(sent("createEvent"), [
     {
       data: {
@@ -253,20 +253,20 @@ test("partiful_create_event: a draft made the way partiful.com makes one", async
   ]);
   assert.deepEqual(sent("setEventLocation"), [{ data: { userId: PARTIFUL.userId, params: { eventId: id, locationInfo: { type: "freeform", value: "1 Example St, Philadelphia, PA" } } } }]);
   assert.deepEqual(state.calls, ["token", "createEvent", "setEventLocation", `event:${id}`]);
-  assert.deepEqual([partiful.event(id).status, state.published], ["DRAFT", []]);
+  assert.deepEqual([partiful.event(id).status, state.published], ["PUBLISHED", []]);
   assert.deepEqual(audits(), [{ actor_label: "Sam's Codex", via: "mcp", action: "partiful.create", event_id: null, detail: { partiful_event_id: id, title: "Pizza night", copied_from: null } }]);
 
   // A full ISO time is taken as it is, and no end means none is sent.
-  const plain = await run("partiful_create_event", { title: "Late one", starts_at: "2027-03-01T23:00:00-05:00", timezone: "America/Chicago", public: true });
+  const plain = await run("partiful_create_event", { confirm: true, title: "Late one", starts_at: "2027-03-01T23:00:00-05:00", timezone: "America/Chicago", public: true });
   assert.deepEqual([plain.starts_at, plain.ends_at, plain.timezone, "location" in plain], ["2027-03-02T04:00:00.000Z", null, "America/Chicago", false]);
   assert.deepEqual([sent("createEvent")[1].data.params.event.isPublic, "endDate" in sent("createEvent")[1].data.params.event], [true, false]);
 });
 
 test("partiful_create_event with copy_from: the earlier event's look, settings and newest questions, with what is given winning", async () => {
   const { run, state, sent, audits } = await setup();
-  const made = await run("partiful_create_event", { title: "AI Spring Soirée", starts_at: "2027-04-10T17:30", copy_from: `partiful.com/e/${SOIREE}` });
+  const made = await run("partiful_create_event", { confirm: true, title: "AI Spring Soirée", starts_at: "2027-04-10T17:30", copy_from: `partiful.com/e/${SOIREE}` });
   const event = sent("createEvent")[0].data.params.event;
-  assert.deepEqual([made.copied_from, made.questions_copied, made.cohost_requests_sent, made.status], [SOIREE, 2, 0, "draft"]);
+  assert.deepEqual([made.copied_from, made.questions_copied, made.cohost_requests_sent, made.status], [SOIREE, 2, 0, "published"]);
   assert.deepEqual(
     { title: event.title, startDate: event.startDate, description: event.description, isPublic: event.isPublic, displaySettings: event.displaySettings, image: event.image, questionnaireEnabled: event.questionnaireEnabled },
     {
@@ -289,15 +289,17 @@ test("partiful_create_event with copy_from: the earlier event's look, settings a
   // A clock time is read in the copied event's timezone, and co-hosts are asked only
   // when that is wanted.
   state.createReturns = "object";
-  const west = await run("partiful_create_event", { title: "West coast brunch", starts_at: "2027-02-06T09:00", description: "Our own words", public: false, copy_from: DRAFT });
+  const west = await run("partiful_create_event", { confirm: true, title: "West coast brunch", starts_at: "2027-02-06T09:00", description: "Our own words", public: false, copy_from: DRAFT });
   assert.deepEqual([west.starts_at, west.timezone, west.questions_copied], ["2027-02-06T17:00:00.000Z", "America/Los_Angeles", 0]);
   assert.deepEqual([sent("createEvent")[1].data.params.event.description, "questionnaireVersions" in sent("createEvent")[1].data.params.event], ["Our own words", false]);
-  const asked = await run("partiful_create_event", { title: "With friends", starts_at: "2027-05-01T18:00", copy_from: SOIREE, invite_cohosts: true });
+  const asked = await run("partiful_create_event", { confirm: true, title: "With friends", starts_at: "2027-05-01T18:00", copy_from: SOIREE, invite_cohosts: true });
   assert.deepEqual([asked.cohost_requests_sent, sent("createEvent")[2].data.params.cohostIds], [1, ["cohostuid000000000000000000002"]]);
 });
 
 test("partiful_create_event: a bad request never reaches Partiful, and trouble after the event exists is reported, not hidden", async () => {
   const { run, state, net, audits } = await setup();
+  // The page goes live the moment it is made, so nothing is made without a yes.
+  for (const confirm of [undefined, false, "true"]) assert.match((await run("partiful_create_event", { title: "Pizza night", starts_at: "2027-01-15T18:30", confirm })).error, /live at once\. Pass confirm: true/);
   for (const [args, message] of [
     [{ starts_at: "2027-01-15T18:30" }, /needs a title and starts_at/],
     [{ title: "Pizza night" }, /needs a title and starts_at/],
@@ -312,23 +314,23 @@ test("partiful_create_event: a bad request never reaches Partiful, and trouble a
     [{ title: "Pizza night", starts_at: "2027-01-15T18:30", location: "x".repeat(301) }, /location must be 1 to 300/],
     [{ title: "Pizza night", starts_at: "2027-01-15T18:30", copy_from: "not an id" }, /copy_from must be/],
   ]) {
-    assert.match((await run("partiful_create_event", args)).error, message, JSON.stringify(args).slice(0, 80));
+    assert.match((await run("partiful_create_event", { confirm: true, ...args })).error, message, JSON.stringify(args).slice(0, 80));
   }
   assert.equal(net.calls.length, 0);
 
   // An event this account does not host cannot be copied, and nothing is made.
-  assert.match((await run("partiful_create_event", { title: "Copycat", starts_at: "2027-01-15T18:30", copy_from: OTHERS })).error, /does not host that Partiful event/);
+  assert.match((await run("partiful_create_event", { confirm: true, title: "Copycat", starts_at: "2027-01-15T18:30", copy_from: OTHERS })).error, /does not host that Partiful event/);
   assert.deepEqual([state.made.length, audits().length], [0, 0]);
 
   // The location is refused after the event is made: the event is still reported.
   state.refuse.setEventLocation = 500;
-  const made = await run("partiful_create_event", { title: "Pizza night", starts_at: "2027-01-15T18:30", location: "Somewhere" });
+  const made = await run("partiful_create_event", { confirm: true, title: "Pizza night", starts_at: "2027-01-15T18:30", location: "Somewhere" });
   assert.deepEqual([made.created, "location" in made, state.made.length, audits().length], [true, false, 1, 1]);
   assert.match(made.location_error, /made, but Partiful did not take the location/);
 
   // A reply with no id: say plainly that it is not known what happened.
   state.createReturns = "nothing";
-  assert.match((await run("partiful_create_event", { title: "Mystery", starts_at: "2027-01-15T18:30" })).error, /not known whether the event was made.*partiful_list_events/);
+  assert.match((await run("partiful_create_event", { confirm: true, title: "Mystery", starts_at: "2027-01-15T18:30" })).error, /not known whether the event was made.*partiful_list_events/);
   assert.equal(audits().length, 1);
 });
 
@@ -409,7 +411,11 @@ test("partiful_publish_event: only when told to, once, and it says what it did",
   assert.deepEqual([again.already_published, state.published, audits().length], [true, [DRAFT], 1]);
 
   assert.match((await run("partiful_publish_event", { partiful_event_id: OTHERS, confirm: true })).error, /does not host that Partiful event/);
-  const fresh = await run("partiful_create_event", { title: "Pizza night", starts_at: "2027-01-15T18:30" });
+  // An event made here is live already, so publishing it asks nothing more of Partiful.
+  const fresh = await run("partiful_create_event", { confirm: true, title: "Pizza night", starts_at: "2027-01-15T18:30" });
+  assert.equal((await run("partiful_publish_event", { partiful_event_id: fresh.partiful_event_id, confirm: true })).already_published, true);
+  // A draft saved on partiful.com that Partiful will not publish: the refusal is passed on.
+  partiful.event(fresh.partiful_event_id).status = "DRAFT";
   state.refuse.publishEvent = 200;
   assert.equal((await run("partiful_publish_event", { partiful_event_id: fresh.partiful_event_id, confirm: true })).error, "partiful publishEvent: refused FAILED_PRECONDITION");
   assert.deepEqual([partiful.event(fresh.partiful_event_id).status, audits().filter((a) => a.action === "partiful.publish").length], ["DRAFT", 1]);

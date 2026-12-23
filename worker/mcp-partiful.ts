@@ -375,11 +375,11 @@ export const PARTIFUL_TOOLS: Tool[] = [
   },
   {
     name: "partiful_create_event",
-    title: "Create a draft event on Partiful",
+    title: "Create an event on Partiful",
     description:
-      `Make a new event on Partiful as a DRAFT: nobody is invited and nothing is public until partiful_publish_event. ${UNOFFICIAL} ` +
-      "copy_from reuses an earlier event's cover image, theme, description, settings and RSVP questions, which suits a recurring series; anything given here wins over what is copied. A cover image cannot be uploaded from here, so use copy_from or add one on partiful.com. " +
-      "Returns the new event's Partiful id and link. Check it with partiful_get_event before publishing.",
+      `Make a new event on Partiful. Partiful publishes an event the moment it is made this way: its page is LIVE at its link at once and people who have the link can RSVP. Nobody is invited or told. There is no draft step and it cannot be taken back from here, so show the teammate the title, time and place first and pass confirm: true only on a clear yes. ${UNOFFICIAL} ` +
+      "copy_from reuses an earlier event's cover image, theme, description, settings and RSVP questions, which suits a recurring series; anything given here wins over what is copied, and the copied cover image shows until it is replaced. A cover image cannot be uploaded from here, so use copy_from or add one on partiful.com. " +
+      "Pass public: false to keep it off the account's public listing. Returns the new event's Partiful id, link and status as Partiful reports it.",
     access: "manage",
     annotations: { ...OUTSIDE_CHANGE, idempotentHint: false },
     inputSchema: schema(
@@ -391,11 +391,13 @@ export const PARTIFUL_TOOLS: Tool[] = [
         public: { type: "boolean", description: "True to let anyone with the link find and share it. Default false, or what the copied event has." },
         copy_from: { type: "string", description: "The Partiful id or link of an event this account hosts, to copy the look, settings and questions from." },
         invite_cohosts: { type: "boolean", description: "With copy_from: true to send the copied event's other hosts a co-host request for the new one. Default false." },
+        confirm: CONFIRM("the teammate has seen the title, time and place, knows the page goes live at once, and said to make it."),
       },
-      ["title", "starts_at"],
+      ["title", "starts_at", "confirm"],
     ),
     run: (args, { env, db, actor }) =>
       outside(async () => {
+        if (args.confirm !== true) return bad("Making an event on Partiful puts its page live at once. Pass confirm: true once the teammate has seen the title, time and place and asked for it.");
         if (!connected(env)) return bad(NO_SECRETS);
         const source = args.copy_from === undefined ? null : eventIdOf(args.copy_from);
         if (args.copy_from !== undefined && !source) return bad("copy_from must be a Partiful event id or a partiful.com/e/<id> link.");
@@ -445,7 +447,8 @@ export const PARTIFUL_TOOLS: Tool[] = [
         // The event exists from here on: what follows is reported, never thrown, so the
         // caller is not led to make it twice.
         let locationSet: boolean | null = null;
-        let state: string | null = "draft";
+        // Partiful publishes on create. Its own word for the state is read back below.
+        let state: string | null = "published";
         try {
           if (given.location) {
             locationSet = false;
@@ -472,7 +475,7 @@ export const PARTIFUL_TOOLS: Tool[] = [
           url: link(madeId),
           ...(source ? { copied_from: source, questions_copied: questions, cohost_requests_sent: cohosts.length } : {}),
           ...(locationSet === null ? {} : locationSet ? { location: given.location } : { location_error: "The event was made, but Partiful did not take the location. Set it with partiful_update_event." }),
-          next: `This is a draft. Look it over with partiful_get_event, then publish it with partiful_publish_event. ${AFTER}`,
+          next: state === "published" ? `The page is live at its link now. Nobody has been invited. Look it over with partiful_get_event. ${AFTER}` : `Partiful holds this as ${state ?? "an event that is not live"}. Look it over with partiful_get_event, then publish it with partiful_publish_event. ${AFTER}`,
           ...signInNote(session),
         });
       }),
@@ -542,7 +545,7 @@ export const PARTIFUL_TOOLS: Tool[] = [
     name: "partiful_publish_event",
     title: "Publish a draft event on Partiful",
     description:
-      `Publish a draft event on Partiful. Its page goes live at its link, people can RSVP, and Partiful may notify its co-hosts. There is no way to take it back to a draft from here, so look at it with partiful_get_event first and pass confirm: true. ${UNOFFICIAL} ` +
+      `Publish a draft event on Partiful, such as one saved as a draft on partiful.com (an event made with partiful_create_event is live already). Its page goes live at its link, people can RSVP, and Partiful may notify its co-hosts. There is no way to take it back to a draft from here, so look at it with partiful_get_event first and pass confirm: true. ${UNOFFICIAL} ` +
       "Harmless on an event that is already published.",
     access: "manage",
     annotations: OUTSIDE_CHANGE,

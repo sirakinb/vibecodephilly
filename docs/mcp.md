@@ -294,11 +294,11 @@ Partiful has no public API. These tools use the same unofficial connection as th
 | Tool | Access | What it does |
 | --- | --- | --- |
 | `partiful_list_events`, `partiful_get_event` | read | The events this account hosts as Partiful has them now, drafts included, and one event's description, settings, guest counts and RSVP questions. |
-| `partiful_create_event` | manage | Make a draft: title, start, end, location, description, public or private. `copy_from` reuses an earlier event's image, theme, description, settings and RSVP questions. |
+| `partiful_create_event` | manage | Make an event: title, start, end, location, description, public or private. Partiful puts its page live the moment it is made, with nobody invited, and there is no draft step, so it needs `confirm: true`. `copy_from` reuses an earlier event's image, theme, description, settings and RSVP questions. |
 | `partiful_update_event` | manage | Change a draft or a live event. Only the fields given are changed. |
-| `partiful_publish_event` | manage | Make a draft live. Needs `confirm: true`. |
+| `partiful_publish_event` | manage | Make a draft saved on partiful.com live. Needs `confirm: true`. An event made with `partiful_create_event` is live already. |
 
-Not possible: messaging or texting guests, changing someone's RSVP, uploading a cover image (use `copy_from`) and managing co-hosts. Those are done on Partiful.
+Not in these tools: messaging or texting guests, changing someone's RSVP, uploading a cover image (use `copy_from`, then replace it on Partiful or with `partiful-pp-cli events update <id> --image <file> --apply`) and managing co-hosts.
 
 ### Eventbrite
 

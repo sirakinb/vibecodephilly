@@ -287,7 +287,7 @@ test("tools are described well enough for a model to use: names, descriptions an
   // A tool that reaches Resend, Eventbrite or Partiful says so, and no other does.
   assert.deepEqual(tools.filter((t) => t.annotations.openWorldHint).map((t) => t.name), ALL_TOOLS.filter((name) => name === "run_sync" || /email|broadcast|^partiful_|^eventbrite_/.test(name)));
   // Anything that sends an email, makes a page public or cannot be undone asks for confirm: true.
-  for (const name of ["send_test_email", "send_broadcast", "send_email", "delete_email_list", "delete_broadcast", "partiful_publish_event", "eventbrite_publish_event", "eventbrite_unpublish_event", "eventbrite_cancel_event", "eventbrite_delete_event", "unsubscribe_person", "merge_people", "delete_person"]) {
+  for (const name of ["send_test_email", "send_broadcast", "send_email", "delete_email_list", "delete_broadcast", "partiful_create_event", "partiful_publish_event", "eventbrite_publish_event", "eventbrite_unpublish_event", "eventbrite_cancel_event", "eventbrite_delete_event", "unsubscribe_person", "merge_people", "delete_person"]) {
     const found = tools.find((t) => t.name === name);
     assert.deepEqual([found.inputSchema.required.includes("confirm"), found.inputSchema.properties.confirm.const], [true, true], name);
   }

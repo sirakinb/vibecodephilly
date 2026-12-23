@@ -77,7 +77,8 @@ export function fakePartifulAdmin(events = []) {
       if (fn === "createEvent") {
         if (!params.event?.title || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(params.event.startDate ?? "") || !Array.isArray(params.cohostIds)) return json(400, { error: { message: "Bad event", status: "INVALID_ARGUMENT" } });
         const id = `madeEvent${String(++n).padStart(11, "0")}`;
-        add({ ...params.event, id, status: "DRAFT", createdAt: "2026-12-21T22:45:00.000Z" });
+        // Partiful publishes an event made this way at once (seen live, December 2026).
+        add({ ...params.event, id, status: "PUBLISHED", createdAt: "2026-12-21T22:45:00.000Z", publishedAt: "2026-12-21T22:45:00.000Z" });
         state.made.push({ id, event: params.event, cohostIds: params.cohostIds });
         return json(200, { result: { data: state.createReturns === "object" ? { eventId: id } : state.createReturns === "nothing" ? {} : id } });
       }
