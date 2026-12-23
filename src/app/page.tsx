@@ -26,7 +26,7 @@ export default function Page() {
           </h1>
           <p className="lead">
             Philly’s community for people building with AI.
-            <br className="wide-break" /> Meetups, live demos, and hands-on workshops.
+            <br className="wide-break" /> Experiences, live demos, and hands-on education.
           </p>
           <div className="actions">
             <Link href="/events" className="pill pink lift">

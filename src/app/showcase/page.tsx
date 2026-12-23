@@ -20,7 +20,7 @@ export default function Page() {
             <img className="brush" src="/images/philly-type.webp" alt="Philly" width="2172" height="724" />
           </h1>
           <p className="standfirst">
-            Explore the apps and experiments people are building with AI at Philly meetups.
+            Explore the apps, agents, and experiments people are building with AI at Philly meetups.
           </p>
           <div className="poster-actions">
             <a className="pill pink lift" href="#submit">

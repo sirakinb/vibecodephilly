@@ -1,22 +1,22 @@
 export type Photo = { src: string; w: number; h: number; video?: string };
 export const links = {
-  rsvp: "https://partiful.com/e/a0MvJ1QbAsidvRt5SV4c",
+  rsvp: "https://partiful.com/e/Ncw8vdkNMCBeguhhdcjb",
   instagram: "https://instagram.com/vibecodephilly",
-  map: "https://www.google.com/maps/search/?api=1&query=The+Residences+at+The+Ritz-Carlton+1414+S+Penn+Square+Philadelphia+PA",
+  map: "https://www.google.com/maps/search/?api=1&query=iMunch+Cafe+1233+N+31st+St+Philadelphia+PA",
 };
 export const nextEvent = {
-  title: "AI Holiday Soirée",
-  headline: "AI Holiday",
-  accent: "Soirée",
-  subtitle: "Celebrate the holidays with Philly’s tech community.",
-  day: "Monday",
-  date: "Dec 21",
-  start: "2026-12-21T17:30:00-05:00",
-  time: "5:30 – 8:30 PM",
-  venue: "The Ritz-Carlton Residences",
-  address: "1414 S Penn Square, Philadelphia",
-  image: "/ai-holiday-soiree.jpg",
-  calendar: "/holiday-soiree.ics",
+  title: "Brunch & Building",
+  headline: "Brunch &",
+  accent: "Building",
+  subtitle: "Bring your laptop, your project, and your appetite.",
+  day: "Saturday",
+  date: "Jan 9",
+  start: "2027-01-09T11:00:00-05:00",
+  time: "11 AM – 2 PM",
+  venue: "iMunch Cafe",
+  address: "1233 N 31st St, Philadelphia",
+  image: "/brunch-and-building-jan-2027.jpg",
+  calendar: "/calendar/brunch-and-building-2027-01-09.ics",
 };
 
 // Events with a set date and time, for the calendar on the Events page. To add one, add
@@ -34,18 +34,21 @@ export type Scheduled = {
 export const scheduled: Scheduled[] = [
   {
     id: "ai-holiday-soiree-2026-12-21",
-    title: nextEvent.title,
-    start: nextEvent.start,
+    title: "AI Holiday Soirée",
+    start: "2026-12-21T17:30:00-05:00",
     end: "2026-12-21T20:30:00-05:00",
-    venue: nextEvent.venue,
-    address: nextEvent.address,
-    rsvp: links.rsvp,
+    venue: "The Ritz-Carlton Residences",
+    address: "1414 S Penn Square, Philadelphia",
+    rsvp: "https://partiful.com/e/a0MvJ1QbAsidvRt5SV4c",
   },
   {
     id: "brunch-and-building-2027-01-09",
-    title: "Brunch & Building",
-    start: "2027-01-09T11:00:00-05:00",
+    title: nextEvent.title,
+    start: nextEvent.start,
     end: "2027-01-09T14:00:00-05:00",
+    venue: nextEvent.venue,
+    address: nextEvent.address,
+    rsvp: links.rsvp,
   },
 ];
 

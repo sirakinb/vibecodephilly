@@ -36,7 +36,7 @@ export default function Page() {
             </em>
           </h1>
           <p className="standfirst">
-            Find a collaborator, meet a co-founder, or get introduced to a Philly team that needs your skills.
+            Find a collaborator, meet a co-founder, or get introduced to an opportunity that fits your interests.
           </p>
           <div className="poster-actions">
             <a href="#join" className="pill pink lift">

@@ -9,7 +9,7 @@ export const metadata: Metadata = {
   metadataBase: new URL("https://vibecodephl.com"),
   title: { default: "Vibe Code Philly — Philadelphia’s AI builder community", template: "%s — Vibe Code Philly" },
   description:
-    "Meet people building with AI in Philadelphia. Come to a meetup, join a workshop, or demo your project.",
+    "Meet people building with AI in Philadelphia. Join an experience, learn hands-on, or demo your project.",
   openGraph: { images: [{ url: "/images/philly-mac.webp", alt: "Vibe Code Philly" }], siteName: "Vibe Code Philly" },
 };
 

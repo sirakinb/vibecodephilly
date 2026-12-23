@@ -68,10 +68,10 @@ export default function Page() {
         <PanelButton className="poster-art ornament" panel="soiree" aria-label={`View ${nextEvent.title} flyer`}>
           <img
             fetchPriority="high"
-            src="/images/disco.webp"
+            src="/images/philly-mac.webp"
             width="1402"
             height="1122"
-            alt="Disco ball ornament over Center City"
+            alt="A smiling pixel computer flanked by Philadelphia City Hall and One Liberty Place"
           />
           <span className="flyer-flag">
             View flyer{" "}
