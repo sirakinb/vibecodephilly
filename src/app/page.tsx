@@ -25,9 +25,8 @@ export default function Page() {
             </svg>
           </h1>
           <p className="lead">
-            <strong>Building Philadelphia’s AI-powered future.</strong>
-            <br /> Vibe Code Philly brings together builders, entrepreneurs, professionals and organizations to learn,
-            create and unlock new opportunities through AI.
+            Bringing together builders, entrepreneurs, professionals and organizations to learn, create and unlock new
+            opportunities through AI.
           </p>
           <div className="actions">
             <Link href="/events" className="pill pink lift">
