@@ -294,7 +294,7 @@ test("a teammate signs in with their own token, allows the app, and the app can 
 
   // The access token works at /mcp as the teammate, with their label on what it changes.
   const [, listed] = await mcp(db, access_token, "tools/list");
-  assert.equal(listed.result.tools.length, 22);
+  assert.equal(listed.result.tools.length, 63);
   assert.equal((await tool(db, access_token, "get_stats")).people, 7);
   const tagged = await tool(db, access_token, "add_person_tag", { person_id: personId(db, "sam@company.com"), tag: "speaker" });
   assert.deepEqual([tagged.isError, tagged.added], [false, true]);
@@ -355,7 +355,7 @@ test("the connection takes the token's access and never more: read stays read, a
   const readOnly = await exchange(db, { code: asRead.back.searchParams.get("code"), code_verifier: asRead.proof.verifier, client_id: asRead.clientId });
   assert.equal(readOnly.body.scope, "read offline_access");
   const [, listed] = await mcp(db, readOnly.body.access_token, "tools/list");
-  assert.equal(listed.result.tools.length, 7);
+  assert.equal(listed.result.tools.length, 21);
   const refused = await tool(db, readOnly.body.access_token, "add_person_tag", { person_id: personId(db, "sam@company.com"), tag: "late" });
   assert.deepEqual([refused.isError, refused.error], [true, "This connection can read but not make changes. To allow changes, disconnect it and connect again with a manage token, choosing to let it make changes."]);
   assert.equal(rows(db, "SELECT count(*) AS n FROM person_tags")[0].n, 0);
@@ -386,7 +386,7 @@ test("the connection takes the token's access and never more: read stays read, a
   // If the teammate's own token is later cut back to read, so is every app they allowed.
   const full = await connect(db, manage.token);
   db.prepare("UPDATE agent_tokens SET access = 'read' WHERE id = ?").run(manage.id);
-  assert.equal((await mcp(db, full.access_token, "tools/list"))[1].result.tools.length, 7);
+  assert.equal((await mcp(db, full.access_token, "tools/list"))[1].result.tools.length, 21);
   assert.equal((await tool(db, full.access_token, "add_person_tag", { person_id: personId(db, "sam@company.com"), tag: "late" })).isError, true);
 });
 

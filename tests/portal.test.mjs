@@ -3,7 +3,7 @@
 // D1 binding. No other host has a fake, so a call anywhere else fails the test.
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
-import { test } from "node:test";
+import { afterEach, beforeEach, test } from "node:test";
 import { checkInGuest, eventPulse, findByEmail, guestInsights, listEvents, loadEvent, signIn, undoCheckIn } from "../src/lib/admin/portal.ts";
 import { SESSION_MS, canOpen, readSession, sessionSecret, signSession } from "../src/lib/admin/session.ts";
 import { callWorker } from "../src/lib/door/api.ts";
@@ -11,11 +11,21 @@ import { guestCheckIn, loadDoorEvent, saveBirthday } from "../src/lib/door/check
 import { createPasscode } from "../src/lib/door/passcode.ts";
 import { buildSql, createLogin } from "../scripts/create-admin-login.mjs";
 import { EVENT, PAST_EVENT, STORE, binding, doorDb, json, router, rows } from "./helpers.mjs";
+import { clock } from "../worker/http.ts";
 import worker from "../worker/index.ts";
 
 const HOST = new URL(STORE.url).host;
 const SECRET = "a-test-session-secret-that-is-long-enough";
 const NOW = Date.parse("2026-12-21T22:45:00.000Z");
+// The Worker's clock is held at the evening of the event, so guest check-in is open
+// whatever day the tests are run.
+const realNow = clock.now;
+beforeEach(() => {
+  clock.now = () => NOW;
+});
+afterEach(() => {
+  clock.now = realNow;
+});
 const session = (over = {}) => ({ lid: "abcd2345", label: "Door tablet", role: "event", event: EVENT, exp: NOW + SESSION_MS, ...over });
 
 // Options that point the site's Worker client at the real Worker code, in process.

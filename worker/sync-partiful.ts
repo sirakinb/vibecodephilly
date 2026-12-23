@@ -16,10 +16,10 @@ import { nextListing, nextLook, saveListings, syncGuests, type Listing } from ".
 import { HOUR, SyncFailure, call, expect, safeError, type Outcome, type RunContext } from "./sync-shared";
 
 const TOKEN_URL = "https://securetoken.googleapis.com/v1/token";
-const API = "https://api.partiful.com";
-const FIRESTORE = "https://firestore.googleapis.com/v1/projects/getpartiful/databases/(default)/documents";
+export const API = "https://api.partiful.com";
+export const FIRESTORE = "https://firestore.googleapis.com/v1/projects/getpartiful/databases/(default)/documents";
 // Partiful's servers expect calls to come from its website.
-const FROM_SITE = { Origin: "https://partiful.com", Referer: "https://partiful.com/" };
+export const FROM_SITE = { Origin: "https://partiful.com", Referer: "https://partiful.com/" };
 
 const DISCOVER_EVERY = HOUR;
 // Guests per page and pages per run: at most 300 guests a run, the rest next time.
@@ -30,9 +30,9 @@ const GUEST_FIELDS = ["name", "status", "count", "rsvpDate", "rsvpMessage", "use
 
 const ROTATED = "Google issued a new Partiful sign-in token. The stored one may stop working: sign in again with partiful-pp-cli and update PARTIFUL_REFRESH_TOKEN.";
 
-type Session = { token: string; userId: string; rotated: boolean };
+export type Session = { token: string; userId: string; rotated: boolean };
 
-async function signIn(env: Env): Promise<Session> {
+export async function signIn(env: Env): Promise<Session> {
   const reply = await call<{ id_token?: string; refresh_token?: string; user_id?: string; error?: { message?: string } }>("partiful sign-in", `${TOKEN_URL}?key=${encodeURIComponent(env.PARTIFUL_WEB_API_KEY ?? "")}`, {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded", ...FROM_SITE },
@@ -46,7 +46,7 @@ async function signIn(env: Env): Promise<Session> {
   return { token: data.id_token, userId: data.user_id, rotated: Boolean(data.refresh_token) && data.refresh_token !== env.PARTIFUL_REFRESH_TOKEN };
 }
 
-const authorized = (session: Session) => ({ Authorization: `Bearer ${session.token}`, ...FROM_SITE });
+export const authorized = (session: Session) => ({ Authorization: `Bearer ${session.token}`, ...FROM_SITE });
 
 // Firestore wraps every value in an object that names its type.
 type Wrapped = Record<string, unknown>;
@@ -59,7 +59,7 @@ function unwrap(v: unknown): unknown {
   if ("mapValue" in w) return unwrapFields((w.mapValue as Wrapped)?.fields);
   return null;
 }
-const unwrapFields = (fields: unknown): Record<string, unknown> => Object.fromEntries(Object.entries((fields ?? {}) as Wrapped).map(([key, value]) => [key, unwrap(value)]));
+export const unwrapFields = (fields: unknown): Record<string, unknown> => Object.fromEntries(Object.entries((fields ?? {}) as Wrapped).map(([key, value]) => [key, unwrap(value)]));
 
 type Question = { id: string; text: string; type: string };
 
@@ -113,7 +113,7 @@ function readGuest(doc: { name?: string; fields?: unknown }, questions: Question
 type HomeEvent = { id?: unknown; title?: unknown; startDate?: unknown; endDate?: unknown; timezone?: unknown; status?: unknown; ownerIds?: unknown; location?: unknown };
 
 // Dates arrive as text or as {_seconds}.
-function isoDate(v: unknown): string | null {
+export function isoDate(v: unknown): string | null {
   const seconds = (v as { _seconds?: unknown })?._seconds;
   const ms = typeof v === "string" ? Date.parse(v) : typeof seconds === "number" ? seconds * 1000 : NaN;
   return Number.isNaN(ms) ? null : new Date(ms).toISOString();

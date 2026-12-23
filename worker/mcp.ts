@@ -20,10 +20,13 @@
 // An app that signs in through a browser (Claude on the web, ChatGPT) sends an access
 // token from worker/oauth.ts instead. It stands for the teammate who allowed the app:
 // the same label, never more than their token's access, and it stops with their token.
-import type { Access } from "../src/lib/door/agent-token";
 import { BAD_TOKENS, checkAgentToken } from "./agent-auth";
-import { addNote, addWalkIn, audit, changeTag, checkInGuest, createEvent, deletePerson, eventGuests, getEventDetail, getPerson, listEventsDetailed, listPeople, listSubmissions, mergeTwo, personByEmail, renamePerson, setCheckIn, stats, undoCheckIn, unsubscribePerson, EMAIL_STATUSES, PEOPLE_SORTS, type Actor, type Done, type EventDetail, type PersonSummary } from "./crm";
-import { callerKey, clock, hit, later, type Background, type Database, type Env } from "./http";
+import { addNote, addPerson, addWalkIn, audit, changeTag, checkInGuest, createEvent, deletePerson, eventGuests, getEventDetail, getPerson, listAudit, listEventsDetailed, listPeople, listSubmissions, mergeTwo, peopleOptions, personByEmail, renamePerson, setCheckIn, stats, undoCheckIn, unsubscribePerson, updateEvent, EMAIL_STATUSES, PEOPLE_SORTS, type EventDetail, type PersonSummary } from "./crm";
+import { callerKey, clock, hit, later, type Background, type Env } from "./http";
+import { EMAIL_TOOLS } from "./mcp-email";
+import { EVENTBRITE_TOOLS } from "./mcp-eventbrite";
+import { PARTIFUL_TOOLS } from "./mcp-partiful";
+import { CHANGE, EVENT_ID, PERSON_ID, READ, bad, clip, good, int, schema, settle, str, type Context, type Json, type Outcome, type Token, type Tool } from "./mcp-kit";
 import { challenge, checkAccessToken, endConnection, isAccessToken, listConnections, PATHS } from "./oauth";
 import { SOURCES, healthReport, recentRuns, runSource } from "./sync";
 import type { SourceName } from "./sync-shared";
@@ -31,24 +34,22 @@ import type { SourceName } from "./sync-shared";
 const MODERN = "2026-07-28";
 const LEGACY = ["2025-11-25", "2025-06-18", "2025-03-26"];
 const SUPPORTED = [MODERN, ...LEGACY];
-const SERVER = { name: "vibe-code-philly", title: "Vibe Code Philly", version: "1.0.0" };
+const SERVER = { name: "vibe-code-philly", title: "Vibe Code Philly", version: "2.0.0" };
 const SITE = "https://vibecodephl.com";
 const INSTRUCTIONS =
-  "Vibe Code Philly's community records: people (one record per human), events, RSVPs, door check-ins, website form submissions and the email list. " +
+  "Vibe Code Philly's community records and the tools that go with them: people (one record per human), events, RSVPs, door check-ins, website form submissions, the email list with its lists and broadcasts in Resend, and the event pages on Partiful and Eventbrite. " +
   "A person is named by person_id (a UUID) and an event by event_id (a readable slug such as ai-holiday-soiree-2026-12-21). " +
   "Times are UTC in ISO 8601; events happen in Philadelphia (America/New_York). Lists come a page at a time: pass next_cursor or next_offset back to read on. " +
-  "These are real people's details. Share them only with the teammate you are working for, and make a change only when they ask for it.";
+  "These are real people's details. Share them only with the teammate you are working for, and make a change only when they ask for it. " +
+  "Anything that sends an email or makes an event page public reaches people outside the team: show the teammate exactly what will go and to how many people, and act only on a clear yes.";
 
 // Tool calls allowed per token per minute.
 const CALLS = { max: 120, windowMs: 60_000 };
-const MAX_BODY = 64_000;
+// Large enough for a whole email written as HTML.
+const MAX_BODY = 300_000;
 // The most one tool result may hold, in characters of JSON. A list that would be longer
 // loses rows from its end and says so.
 export const MAX_RESULT = 24_000;
-
-// `grantId` is set when the caller is an app a teammate allowed through the web sign-in.
-type Token = { id: string; label: string; access: Access; grantId?: string };
-type Json = Record<string, unknown>;
 
 const http = (status: number, body: object | null, headers: Record<string, string> = {}) =>
   new Response(body === null ? null : JSON.stringify(body), { status, headers: { ...(body === null ? {} : { "Content-Type": "application/json" }), "Cache-Control": "no-store", ...headers } });
@@ -101,33 +102,6 @@ async function signIn(request: Request, env: Env, background?: Background): Prom
 
 // Tools ----------------------------------------------------------------------------
 
-type Context = { env: Env; db: Database; token: Token; actor: Actor };
-// `trim` names the list that may lose rows to fit, and `repage` gives the paging fields
-// for carrying on after the rows that were kept, so cutting a page short skips nobody.
-type Outcome = { ok: true; result: Json; trim?: string; repage?: (kept: number) => Json } | { ok: false; message: string };
-type Tool = {
-  name: string;
-  title: string;
-  description: string;
-  access: Access;
-  inputSchema: Json;
-  annotations: { readOnlyHint: boolean; destructiveHint: boolean; idempotentHint: boolean; openWorldHint: boolean };
-  run(args: Json, context: Context): Promise<Outcome>;
-};
-
-const bad = (message: string): Outcome => ({ ok: false, message });
-const good = (result: Json, trim?: string, repage?: (kept: number) => Json): Outcome => ({ ok: true, result, trim, repage });
-const settle = <T extends object>(done: Done<T>, shape: (value: T) => Json): Outcome => (done.ok ? good(shape(done)) : bad(done.message));
-
-const str = (v: unknown, max = 300) => (typeof v === "string" && v.trim() && v.length <= max ? v.trim() : undefined);
-const int = (v: unknown, min: number, max: number, fallback: number) => (typeof v === "number" && Number.isInteger(v) ? Math.min(max, Math.max(min, v)) : fallback);
-const clip = (text: string | null | undefined, max: number) => (text && text.length > max ? `${text.slice(0, max - 1)}…` : (text ?? null));
-
-const schema = (properties: Json, required: string[] = []): Json => ({ type: "object", properties, required, additionalProperties: false });
-const READ = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
-const CHANGE = { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false };
-const PERSON_ID = { type: "string", format: "uuid", description: "The person's id, from search_people or get_person." };
-const EVENT_ID = { type: "string", description: "The event's id, a slug such as ai-holiday-soiree-2026-12-21, from list_events." };
 const FORMS = ["talent", "partner", "speak", "showcase", "program"];
 
 const person = (p: PersonSummary): Json => ({
@@ -158,7 +132,7 @@ const event = (e: EventDetail): Json => ({
   check_in: { open: e.checkIn.open, mode: e.checkIn.mode, opens_at: e.checkIn.opensAt, closes_at: e.checkIn.closesAt, url: `${SITE}/checkin/${e.id}` },
 });
 
-const TOOLS: Tool[] = [
+const CORE_TOOLS: Tool[] = [
   {
     name: "search_people",
     title: "Search people",
@@ -409,6 +383,26 @@ const TOOLS: Tool[] = [
     },
   },
   {
+    name: "update_event",
+    title: "Change an event made by hand",
+    description:
+      "Change the title, start or venue of an event that was made here with create_event. Only the fields given are changed, and the event keeps its id and its check-in link. An event that comes from Partiful or Eventbrite is changed there (partiful_update_event, eventbrite_update_event) and follows at the next sync.",
+    access: "manage",
+    annotations: CHANGE,
+    inputSchema: schema(
+      {
+        event_id: EVENT_ID,
+        title: { type: "string", description: "1 to 200 characters." },
+        starts_at: { type: "string", description: "A date and time in Philadelphia such as 2027-01-15T18:30, or a full ISO 8601 time with Z or an offset." },
+        venue: { type: "string", description: "Where it is. An empty string clears it." },
+      },
+      ["event_id"],
+    ),
+    async run(args, { db, actor }) {
+      return settle(await updateEvent(db, actor, args.event_id, { title: args.title, startsAt: args.starts_at, venue: args.venue }), (r) => ({ updated: true, changed: r.changed, event: event(r.event) }));
+    },
+  },
+  {
     name: "set_event_check_in",
     title: "Open or close guest check-in",
     description: "Guests can check themselves in from the start of the event's day in Philadelphia until 12 hours after it starts. 'open' or 'closed' overrides that for one event; 'auto' goes back to the schedule. Staff can always check guests in, whatever this says.",
@@ -464,6 +458,21 @@ const TOOLS: Tool[] = [
     },
   },
   {
+    name: "add_person",
+    title: "Add a person",
+    description:
+      "Add someone to the community by hand, with their name and email: a speaker, a sponsor contact, someone met at an event. They become a person and join the email list (reaching Resend within about five minutes). If the email already belongs to someone, that person comes back with created: false and nothing about them changes. An address that unsubscribed in the past stays unsubscribed.",
+    access: "manage",
+    annotations: CHANGE,
+    inputSchema: schema({ name: { type: "string", description: "Their full name, 1 to 200 characters." }, email: { type: "string", description: "Their email address." } }, ["name", "email"]),
+    async run(args, { db, actor }) {
+      const done = await addPerson(db, actor, { name: args.name, email: args.email });
+      if (!done.ok) return bad(done.message);
+      const record = await getPerson(db, done.personId);
+      return good({ created: done.created, person: record ? person(record.person) : { person_id: done.personId }, ...(done.created ? {} : { note: "That email already belonged to this person. Nothing was changed." }) });
+    },
+  },
+  {
     name: "unsubscribe_person",
     title: "Unsubscribe a person from email",
     description:
@@ -507,6 +516,32 @@ const TOOLS: Tool[] = [
         forms_deleted: r.submissions,
         resend: r.addresses ? "Each address is deleted in Resend at the next push, within about five minutes." : "They had no address on the email list.",
       }));
+    },
+  },
+  {
+    name: "list_tags",
+    title: "List tags",
+    description: "Every tag in use on people, with how many people have each. Pass one to search_people as `tag` to see who.",
+    access: "read",
+    annotations: READ,
+    inputSchema: schema({}),
+    async run(_args, { db }) {
+      const { tags } = await peopleOptions(db);
+      return good({ tags }, "tags");
+    },
+  },
+  {
+    name: "list_activity",
+    title: "List what the team has changed",
+    description:
+      "The audit trail, newest first: every change made through the portal or an AI tool, with who made it, when, and what it was about (check-ins, notes, tags, merges, deletes, new events, email lists and every email sent). A deleted person's lines stay, without their details.",
+    access: "manage",
+    annotations: READ,
+    inputSchema: schema({ limit: { type: "integer", minimum: 1, maximum: 100, description: "Entries per page. Default 30." }, cursor: { type: "string", description: "next_cursor from the previous page." } }),
+    async run(args, { db }) {
+      const found = await listAudit(db, { limit: int(args.limit, 1, 100, 30), cursor: str(args.cursor, 600) });
+      const activity = found.entries.map((a) => ({ at: a.at, by: a.by, via: a.via, action: a.action, person_id: a.personId, person: a.personName, event_id: a.eventId, detail: a.detail }));
+      return good({ activity, next_cursor: found.next }, "activity", () => ({ next_cursor: null, note: "Cut short to fit. Ask for fewer at a time to page through." }));
     },
   },
   {
@@ -570,6 +605,9 @@ const TOOLS: Tool[] = [
     },
   },
 ];
+
+// Everything the server offers. A name is used once: a clash would hide a tool.
+const TOOLS: Tool[] = [...CORE_TOOLS, ...EMAIL_TOOLS, ...PARTIFUL_TOOLS, ...EVENTBRITE_TOOLS];
 
 const describeTool = (tool: Tool) => ({ name: tool.name, title: tool.title, description: tool.description, inputSchema: tool.inputSchema, annotations: { title: tool.title, ...tool.annotations } });
 // A read token is shown only what it can use.

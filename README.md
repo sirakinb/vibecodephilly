@@ -119,7 +119,7 @@ The count above a list stops at 1,000, and the totals on the stats tool are work
 
 ## The MCP server
 
-Teammates' AI tools can read and manage the same data through an MCP server at `/mcp` on the Worker, each with their own token. There are two ways in:
+Teammates' AI tools can read and manage the same data through an MCP server at `/mcp` on the Worker, each with their own token. It also covers what they would otherwise sign in to Resend, Partiful and Eventbrite for: email lists, broadcasts and single emails (`worker/mcp-email.ts`), and making and publishing event pages (`worker/mcp-partiful.ts`, `worker/mcp-eventbrite.ts`). Anything that sends an email or makes a page public needs a confirmation. There are two ways in:
 
 - **Web sign-in**, for Claude on the web and desktop, ChatGPT and other apps that connect through a browser. The teammate pastes the server's address into the app, signs in on a Vibe Code Philly page with their own token, and chooses what the app may do. The same Worker is the sign-in server (`worker/oauth.ts`, tables in `migrations/0010_oauth.sql`).
 - **A pasted token**, for Claude Code, Codex and T3 Code.

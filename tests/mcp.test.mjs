@@ -22,6 +22,10 @@ afterEach(() => {
 process.on("exit", () => Object.assign(clock, real));
 
 const MODERN = "2026-07-28";
+// Every tool, in the order the server lists them, and the ones a read token may use.
+const ALL_TOOLS = ["search_people", "get_person", "list_events", "get_event", "list_submissions", "sync_health", "get_stats", "check_in_guest", "undo_check_in", "add_walk_in", "create_event", "update_event", "set_event_check_in", "update_person_name", "add_person_note", "add_person_tag", "remove_person_tag", "add_person", "unsubscribe_person", "merge_people", "delete_person", "list_tags", "list_activity", "run_sync", "list_connected_apps", "disconnect_app", "get_email_setup", "list_email_lists", "get_email_list", "create_email_list", "add_to_email_list", "remove_from_email_list", "delete_email_list", "list_broadcasts", "get_broadcast", "create_broadcast", "update_broadcast", "send_test_email", "send_broadcast", "delete_broadcast", "send_email", "list_sent_emails", "get_sent_email", "cancel_scheduled_email", "partiful_list_events", "partiful_get_event", "partiful_create_event", "partiful_update_event", "partiful_publish_event", "eventbrite_list_events", "eventbrite_get_event", "eventbrite_create_event", "eventbrite_update_event", "eventbrite_list_venues", "eventbrite_set_ticket", "eventbrite_set_description", "eventbrite_publish_event", "eventbrite_unpublish_event", "eventbrite_cancel_event", "eventbrite_delete_event", "eventbrite_copy_event", "eventbrite_list_discounts", "eventbrite_create_discount"];
+const READ_TOOLS = ["search_people", "get_person", "list_events", "get_event", "list_submissions", "sync_health", "get_stats", "list_tags", "get_email_setup", "list_email_lists", "get_email_list", "list_broadcasts", "get_broadcast", "list_sent_emails", "get_sent_email", "partiful_list_events", "partiful_get_event", "eventbrite_list_events", "eventbrite_get_event", "eventbrite_list_venues", "eventbrite_list_discounts"];
+const DESTRUCTIVE_TOOLS = ["undo_check_in", "unsubscribe_person", "merge_people", "delete_person", "disconnect_app", "remove_from_email_list", "delete_email_list", "send_broadcast", "delete_broadcast", "send_email", "cancel_scheduled_email", "eventbrite_set_description", "eventbrite_unpublish_event", "eventbrite_cancel_event", "eventbrite_delete_event"];
 const META = { "io.modelcontextprotocol/protocolVersion": MODERN, "io.modelcontextprotocol/clientInfo": { name: "test-client", version: "1.0.0" }, "io.modelcontextprotocol/clientCapabilities": {} };
 
 // One HTTP request to /mcp: [status, parsed body or null], with the response on the side.
@@ -147,7 +151,7 @@ test("the earlier protocol: initialize agrees a version, then ping, tools/list a
 
   const [status, body] = await initialize("2025-06-18");
   assert.equal(status, 200);
-  assert.deepEqual({ ...body, result: { ...body.result, instructions: typeof body.result.instructions } }, { jsonrpc: "2.0", id: "init-1", result: { protocolVersion: "2025-06-18", capabilities: { tools: { listChanged: false } }, serverInfo: { name: "vibe-code-philly", title: "Vibe Code Philly", version: "1.0.0" }, instructions: "string" } });
+  assert.deepEqual({ ...body, result: { ...body.result, instructions: typeof body.result.instructions } }, { jsonrpc: "2.0", id: "init-1", result: { protocolVersion: "2025-06-18", capabilities: { tools: { listChanged: false } }, serverInfo: { name: "vibe-code-philly", title: "Vibe Code Philly", version: "2.0.0" }, instructions: "string" } });
   assert.equal((await initialize("2025-11-25"))[1].result.protocolVersion, "2025-11-25");
   assert.equal((await initialize("2025-03-26"))[1].result.protocolVersion, "2025-03-26");
   // A version it does not speak is answered with the newest of this generation.
@@ -163,7 +167,7 @@ test("the earlier protocol: initialize agrees a version, then ping, tools/list a
   assert.deepEqual((await legacy(db, manage.token, "ping"))[1], { jsonrpc: "2.0", id: nextId, result: {} });
 
   const [, listed] = await legacy(db, manage.token, "tools/list");
-  assert.equal(listed.result.tools.length, 22);
+  assert.equal(listed.result.tools.length, ALL_TOOLS.length);
   assert.equal("resultType" in listed.result, false);
   const [, called] = await legacy(db, manage.token, "tools/call", { name: "get_stats", arguments: {} }, null);
   assert.deepEqual([called.result.isError, called.result.structuredContent.people, JSON.parse(called.result.content[0].text).people], [false, 7, 7]);
@@ -185,11 +189,11 @@ test("the current protocol: no handshake, every request carries its version, and
   assert.equal(status, 200);
   assert.deepEqual(
     { ...discovered.result, instructions: typeof discovered.result.instructions },
-    { resultType: "complete", supportedVersions: [MODERN, "2025-11-25", "2025-06-18", "2025-03-26"], capabilities: { tools: {} }, instructions: "string", ttlMs: 3_600_000, cacheScope: "public", _meta: { "io.modelcontextprotocol/serverInfo": { name: "vibe-code-philly", title: "Vibe Code Philly", version: "1.0.0" } } },
+    { resultType: "complete", supportedVersions: [MODERN, "2025-11-25", "2025-06-18", "2025-03-26"], capabilities: { tools: {} }, instructions: "string", ttlMs: 3_600_000, cacheScope: "public", _meta: { "io.modelcontextprotocol/serverInfo": { name: "vibe-code-philly", title: "Vibe Code Philly", version: "2.0.0" } } },
   );
 
   const [, listed] = await modern(db, manage.token, "tools/list");
-  assert.deepEqual([listed.result.resultType, listed.result.tools.length, listed.result.ttlMs, listed.result.cacheScope], ["complete", 22, 300_000, "private"]);
+  assert.deepEqual([listed.result.resultType, listed.result.tools.length, listed.result.ttlMs, listed.result.cacheScope], ["complete", ALL_TOOLS.length, 300_000, "private"]);
   const [, called] = await modern(db, manage.token, "tools/call", { name: "get_stats", arguments: {} });
   assert.deepEqual([called.result.resultType, called.result.isError, called.result.structuredContent.people], ["complete", false, 7]);
   // A tool name that is not plain ASCII is carried in base64, and still has to match.
@@ -239,7 +243,7 @@ test("what is not one JSON-RPC message in a POST is refused plainly", async () =
   assert.deepEqual(await post({ jsonrpc: "2.0", id: null, method: "ping" }), [400, -32600]);
   assert.deepEqual(await post({ jsonrpc: "2.0", id: { a: 1 }, method: "ping" }), [400, -32600]);
   assert.deepEqual(await post("7"), [400, -32600]);
-  assert.deepEqual(await post(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "ping", params: { pad: "x".repeat(70_000) } })), [413, -32600]);
+  assert.deepEqual(await post(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "ping", params: { pad: "x".repeat(310_000) } })), [413, -32600]);
 
   // No stream to open with GET and no session to end with DELETE.
   for (const method of ["GET", "DELETE", "PUT"]) {
@@ -261,7 +265,7 @@ test("tools are described well enough for a model to use: names, descriptions an
   const tools = (await modern(db, manage.token, "tools/list"))[1].result.tools;
   assert.deepEqual(
     tools.map((t) => t.name),
-    ["search_people", "get_person", "list_events", "get_event", "list_submissions", "sync_health", "get_stats", "check_in_guest", "undo_check_in", "add_walk_in", "create_event", "set_event_check_in", "update_person_name", "add_person_note", "add_person_tag", "remove_person_tag", "unsubscribe_person", "merge_people", "delete_person", "run_sync", "list_connected_apps", "disconnect_app"],
+    ALL_TOOLS,
   );
   assert.equal(new Set(tools.map((t) => t.name)).size, tools.length);
   for (const t of tools) {
@@ -272,14 +276,21 @@ test("tools are described well enough for a model to use: names, descriptions an
     for (const [name, property] of Object.entries(t.inputSchema.properties)) assert.ok(property.type && (property.description || property.enum), `${t.name}.${name}`);
     assert.deepEqual(Object.keys(t.annotations).sort(), ["destructiveHint", "idempotentHint", "openWorldHint", "readOnlyHint", "title"], t.name);
   }
-  // A read token is shown the seven tools it can use, all marked read-only.
+  // A read token is shown only the tools it can use, all marked read-only.
   const readable = (await modern(db, read.token, "tools/list"))[1].result.tools;
-  assert.deepEqual(readable.map((t) => t.name), tools.slice(0, 7).map((t) => t.name));
+  assert.deepEqual(readable.map((t) => t.name), READ_TOOLS);
   assert.equal(readable.every((t) => t.annotations.readOnlyHint === true), true);
-  // The rest change something, but for the list of connected apps: it only reads, and
-  // is kept to manage tokens because it shows every teammate's connections.
-  assert.deepEqual(tools.slice(7).filter((t) => t.annotations.readOnlyHint).map((t) => t.name), ["list_connected_apps"]);
-  assert.deepEqual(tools.filter((t) => t.annotations.destructiveHint).map((t) => t.name), ["undo_check_in", "unsubscribe_person", "merge_people", "delete_person", "disconnect_app"]);
+  // The rest change something, but for two that only read and are kept to manage tokens
+  // because they show what every teammate has done or connected.
+  assert.deepEqual(tools.filter((t) => !READ_TOOLS.includes(t.name) && t.annotations.readOnlyHint).map((t) => t.name), ["list_activity", "list_connected_apps"]);
+  assert.deepEqual(tools.filter((t) => t.annotations.destructiveHint).map((t) => t.name), DESTRUCTIVE_TOOLS);
+  // A tool that reaches Resend, Eventbrite or Partiful says so, and no other does.
+  assert.deepEqual(tools.filter((t) => t.annotations.openWorldHint).map((t) => t.name), ALL_TOOLS.filter((name) => name === "run_sync" || /email|broadcast|^partiful_|^eventbrite_/.test(name)));
+  // Anything that sends an email, makes a page public or cannot be undone asks for confirm: true.
+  for (const name of ["send_test_email", "send_broadcast", "send_email", "delete_email_list", "delete_broadcast", "partiful_publish_event", "eventbrite_publish_event", "eventbrite_unpublish_event", "eventbrite_cancel_event", "eventbrite_delete_event", "unsubscribe_person", "merge_people", "delete_person"]) {
+    const found = tools.find((t) => t.name === name);
+    assert.deepEqual([found.inputSchema.required.includes("confirm"), found.inputSchema.properties.confirm.const], [true, true], name);
+  }
   // The same list either way it is asked for.
   assert.deepEqual((await legacy(db, manage.token, "tools/list"))[1].result.tools, tools);
 });
@@ -304,6 +315,9 @@ test("a read token can look and cannot change: every manage tool refuses it and 
     delete_person: { person_id: sam, confirm: true },
     run_sync: { source: "people" },
   };
+  // Every other manage tool is refused the same way, before its arguments are looked at.
+  for (const name of ALL_TOOLS) if (!READ_TOOLS.includes(name) && !(name in attempts)) attempts[name] = {};
+  assert.equal(Object.keys(attempts).length, ALL_TOOLS.length - READ_TOOLS.length);
   for (const [name, args] of Object.entries(attempts)) {
     const refused = await tool(db, read.token, name, args);
     assert.deepEqual(refused, { error: "This token can read but not make changes. Ask for a manage token to use this tool.", isError: true }, name);

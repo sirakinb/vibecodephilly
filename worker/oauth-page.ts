@@ -147,10 +147,10 @@ export function consentPage(options: { app: AppView; teammate: string; access: A
 ${facts(app)}
     <p class="lede">If you allow it, ${esc(app.name)} will be able to:</p>
     <ul class="can">
-      <li>Look up people and their history, events and guest lists, check-ins, website form answers and the email list</li>
+      <li>Look up people and their history, events and guest lists, check-ins, website form answers, the email list with its lists and emails in Resend, and the event pages on Partiful and Eventbrite</li>
       ${
         access === "manage"
-          ? "<li>Make changes when you ask it to: check guests in, add notes and tags, correct names, create events, unsubscribe, merge or delete people, and run the sync</li>"
+          ? "<li>Make changes when you ask it to: check guests in, add people, notes and tags, correct names, unsubscribe, merge or delete people, and run the sync</li><li>Send email when you ask it to: build lists, write emails, and send them to one person or a whole list</li><li>Create, change and publish event pages on Partiful and Eventbrite when you ask it to</li>"
           : "<li data-no>It will not be able to change anything. Your token is for looking things up.</li>"
       }
     </ul>

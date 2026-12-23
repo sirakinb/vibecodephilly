@@ -462,6 +462,36 @@ export async function changeTag(db: Database, actor: Actor, id: unknown, rawTag:
   return { ok: true, personId: live.id, tag, changed: true };
 }
 
+// Adds someone by hand: a name and an email. The address goes on the email list (and so
+// to Resend at the next push), and the usual linking gives it its person. An address
+// that already belongs to someone is that person: nothing about them is changed. An
+// address that unsubscribed before it was deleted comes back unsubscribed
+// (migrations/0009_deletes.sql), so adding it cannot undo that.
+export async function addPerson(db: Database, actor: Actor, input: { name?: unknown; email?: unknown }): Promise<Done<{ personId: string; created: boolean }>> {
+  const name = cleanName(input.name);
+  const email = cleanEmail(input.email);
+  if (!name) return fail("invalid", "A person needs a name of 1 to 200 characters.");
+  if (!email) return fail("invalid", "That email does not look right.");
+  const known = await personByEmail(db, email.normalized);
+  if (known) return { ok: true, personId: known.id, created: false };
+
+  const now = isoNow();
+  const [first, ...rest] = name.split(" ");
+  await db
+    .prepare(
+      `INSERT INTO email_contacts (email_normalized, email, first_name, last_name, unsubscribed, source, created_at, updated_at)
+       VALUES (?1, ?2, ?3, ?4, 0, ?5, ?6, ?6) ON CONFLICT (email_normalized) DO NOTHING`,
+    )
+    .bind(email.normalized, email.email, first, rest.join(" ") || null, actor.via, now)
+    .run();
+  await linkPeople(db, { limit: 50 });
+  const made = await personByEmail(db, email.normalized);
+  if (!made) return fail("conflict", "The person could not be added. Try again.");
+  await db.batch([audit(db, actor, { action: "person.add", personId: made.id, detail: {} }, now)]);
+  await refreshIndex(db, [made.id]);
+  return { ok: true, personId: made.id, created: true };
+}
+
 // Takes a person off the email list, for every address they have. It reaches Resend at
 // the next push (within five minutes), which only ever sends `unsubscribed: true`, and
 // no pull, push or import can set it back: there is no way to undo this from here.
@@ -683,6 +713,37 @@ export async function createEvent(db: Database, actor: Actor, input: { title?: u
     if (event) return { ok: true, event };
   }
   return fail("conflict", "There are already too many events with that title on that day.");
+}
+
+// Changes the title, start or venue of an event made by hand. An event that came from
+// Partiful or Eventbrite is changed there: the sync would only put it back. The id
+// stays as it was, so its check-in link and printed sign keep working.
+export async function updateEvent(db: Database, actor: Actor, eventId: unknown, input: { title?: unknown; startsAt?: unknown; venue?: unknown }): Promise<Done<{ event: EventDetail; changed: string[] }>> {
+  const row =
+    typeof eventId === "string" && EVENT_ID.test(eventId)
+      ? await db.prepare("SELECT id, title, starts_at, venue, partiful_event_id, eventbrite_event_id FROM events WHERE id = ?").bind(eventId).first<{ id: string; title: string; starts_at: string | null; venue: string | null; partiful_event_id: string | null; eventbrite_event_id: string | null }>()
+      : null;
+  if (!row) return fail("not_found", "No event has that id.");
+  const platform = row.partiful_event_id ? "Partiful" : row.eventbrite_event_id ? "Eventbrite" : null;
+  if (platform) return fail("conflict", `This event comes from ${platform}, and the sync keeps its title, time and venue the same as there. Change it on ${platform} and it follows at the next sync.`);
+
+  const title = input.title === undefined ? row.title : cleanName(input.title);
+  const startsAt = input.startsAt === undefined ? row.starts_at : parseEventStart(input.startsAt);
+  const venue = input.venue === undefined ? row.venue : input.venue === null || input.venue === "" ? null : cleanName(input.venue);
+  if (!title) return fail("invalid", "The title must be 1 to 200 characters.");
+  if (input.startsAt !== undefined && !startsAt) return fail("invalid", "The start must be a date and time in Philadelphia, such as 2027-01-15T18:30, or a full ISO time.");
+  if (input.venue && !venue) return fail("invalid", "The venue must be 200 characters or fewer.");
+  const changed = [title !== row.title ? "title" : null, startsAt !== row.starts_at ? "starts_at" : null, venue !== row.venue ? "venue" : null].filter((field): field is string => Boolean(field));
+  if (changed.length === 0) return fail("invalid", "Nothing would change. Give a new title, starts_at or venue.");
+
+  const now = isoNow();
+  await db.batch([
+    db.prepare("UPDATE events SET title = ?, starts_at = ?, venue = ? WHERE id = ?").bind(title, startsAt, venue, row.id),
+    audit(db, actor, { action: "event.update", eventId: row.id, detail: { changed } }, now),
+    touchEvent(db, row.id),
+  ]);
+  const event = await getEventDetail(db, row.id);
+  return event ? { ok: true, event, changed } : fail("not_found", "No event has that id.");
 }
 
 // Opens or closes public check-in for an event by hand, or hands it back to the

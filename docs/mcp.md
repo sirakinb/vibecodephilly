@@ -2,6 +2,8 @@
 
 An MCP server lets an AI tool look things up and make changes for you. This one gives a teammate's AI tool (Claude, ChatGPT, Claude Code, Codex, T3 Code) the same data the master portal at `/admin` has: people and their history, events and guests, door check-in, website form submissions, the email list and the health of the sync.
 
+It also does what a teammate would otherwise sign in to Resend, Partiful and Eventbrite for: building email lists, writing and sending emails, and making, changing and publishing event pages. See [What it can do](#what-it-can-do).
+
 It lives in the same Cloudflare Worker as everything else that touches the database:
 
 ```
@@ -13,6 +15,8 @@ The older address, `https://vibecodephilly-submissions.vibecodephilly.workers.de
 Every teammate has their own token. A token is either `read` (look things up) or `manage` (look things up and make changes). Every change made with a token is written to the audit trail under the token's label, and shows in the portal under Activity and on the person's timeline.
 
 A token of either kind can see everything a master login can see, including emails and people's answers. Give one only to someone you would give a master login.
+
+A `manage` token can also email the whole list and make an event page public. Each of those asks for a confirmation first, but the token is what allows it, so give a `manage` token only to someone you would trust to send an email in the community's name.
 
 There are two ways to connect, and both start from your own token:
 
@@ -227,6 +231,7 @@ A person is named by `person_id` and an event by `event_id` (a readable id such 
 | `list_submissions` | Recent website form submissions with their answers, newest first, for all forms or one. |
 | `sync_health` | Each sync source's state and last error, and the most recent runs. |
 | `get_stats` | Totals: people, attended, returning, events, RSVPs, check-ins, forms by kind, email list by status. Worked out at most every half hour. |
+| `list_tags` | Every tag in use, with how many people have it. |
 
 ### Manage (a `manage` token only)
 
@@ -236,7 +241,9 @@ A person is named by `person_id` and an event by `event_id` (a readable id such 
 | `undo_check_in` | Remove a check-in made by mistake. |
 | `add_walk_in` | Check in someone who came without an RSVP. |
 | `create_event` | Make an event that is not on Partiful or Eventbrite. |
+| `update_event` | Change the title, start or venue of an event made here. An event from Partiful or Eventbrite is changed there. |
 | `set_event_check_in` | Open or close guest check-in for an event by hand, or hand it back to the schedule. |
+| `add_person` | Add someone by hand, with a name and an email. They join the email list. An email that already belongs to someone returns that person unchanged. |
 | `update_person_name` | Correct the name a person is shown by. |
 | `add_person_note` | Add a note to a person. |
 | `add_person_tag`, `remove_person_tag` | Add or remove a tag. |
@@ -244,9 +251,75 @@ A person is named by `person_id` and an event by `event_id` (a readable id such 
 | `merge_people` | Make two records of the same human one. Cannot be undone. Needs `confirm: true`. |
 | `delete_person` | Delete a person and everything held about them. Their addresses are deleted in Resend within about five minutes, and their RSVPs are not read back in from Partiful or Eventbrite. Cannot be undone. Needs `confirm: true`. |
 | `run_sync` | Run one sync source now. |
+| `list_activity` | The audit trail, newest first: every change and every email sent, with who did it. |
 | `list_connected_apps`, `disconnect_app` | See the apps connected through web sign-in, and end one. See [Seeing and disconnecting connected apps](#seeing-and-disconnecting-connected-apps). |
 
 A `read` token is shown only the read tools, and is refused, with a message saying why, if it calls one of the others. The same goes for an app that was connected to look things up only.
+
+### Email (Resend)
+
+What a teammate would otherwise sign in to Resend for. Resend calls a list a "segment". "General" holds everyone on the email list, and the other lists are groups of the same people, made for one purpose.
+
+| Tool | Access | What it does |
+| --- | --- | --- |
+| `get_email_setup` | read | The sender address, the reply address, the sending domains, the id of General, and how to write a broadcast's HTML. |
+| `list_email_lists`, `get_email_list` | read | The lists, and one list's members with how many are still subscribed. |
+| `create_email_list` | manage | A new, empty list. |
+| `add_to_email_list` | manage | Put people on a list: an event's guests (those who RSVPed, are going, are on the waitlist, came, or did not come), everyone with a tag, or named people or addresses. Twenty at a time: it hands back a cursor until it is done. |
+| `remove_from_email_list` | manage | Take people off one list. They stay on the email list. |
+| `delete_email_list` | manage | Delete a list. Nobody on it is touched. Needs `confirm: true`. General cannot be deleted. |
+| `list_broadcasts`, `get_broadcast` | read | Broadcasts (an email to a whole list) and one broadcast's subject, content and how many people it would reach. |
+| `create_broadcast`, `update_broadcast` | manage | Write a broadcast as a draft, or change one. Nothing is sent. |
+| `send_test_email` | manage | Send a draft to up to three addresses to look at. Needs `confirm: true`. |
+| `send_broadcast` | manage | Send a draft to its list, now or at a set time. Needs `confirm: true` and `expected_recipients`, the number of people it reaches. |
+| `delete_broadcast` | manage | Delete a draft, or stop a scheduled broadcast. Needs `confirm: true`. |
+| `send_email` | manage | One email to up to ten named people, now or at a set time. Needs `confirm: true`. |
+| `list_sent_emails`, `get_sent_email` | read | Every email sent, one row per recipient, and what became of each: delivered, opened, bounced. |
+| `cancel_scheduled_email` | manage | Stop a single email that was scheduled. |
+
+Three rules hold for all of them:
+
+- **Nothing is sent by accident.** Every tool that sends needs `confirm: true`. A broadcast also needs the number of subscribed people on its list right now, and is refused if the number given is not that. The AI is told to show the teammate the subject, the list and that number, and to send only on a clear yes.
+- **An unsubscribe always wins.** A broadcast leaves unsubscribed people out, nobody who unsubscribed is put on a list, and a single email to an address that unsubscribed is refused.
+- **The database decides who is on the email list.** These tools group people who are already on it. A new address comes in through `add_person`, a form or an RSVP, and leaves through `unsubscribe_person` or `delete_person`.
+
+Emails go out from `hello@vibecodephl.com` unless another address at `vibecodephl.com` is given. Every list made, person added to a list and email sent is written to the audit trail, with numbers and subjects but no addresses.
+
+Not here: Resend's templates, topics, webhooks and API keys, and open and click counts for a broadcast. Those stay in Resend.
+
+### Partiful
+
+Partiful has no public API. These tools use the same unofficial connection as the sync, so any of them can stop working without notice.
+
+| Tool | Access | What it does |
+| --- | --- | --- |
+| `partiful_list_events`, `partiful_get_event` | read | The events this account hosts as Partiful has them now, drafts included, and one event's description, settings, guest counts and RSVP questions. |
+| `partiful_create_event` | manage | Make a draft: title, start, end, location, description, public or private. `copy_from` reuses an earlier event's image, theme, description, settings and RSVP questions. |
+| `partiful_update_event` | manage | Change a draft or a live event. Only the fields given are changed. |
+| `partiful_publish_event` | manage | Make a draft live. Needs `confirm: true`. |
+
+Not possible: messaging or texting guests, changing someone's RSVP, uploading a cover image (use `copy_from`) and managing co-hosts. Those are done on Partiful.
+
+### Eventbrite
+
+Eventbrite's official API, as the organization.
+
+| Tool | Access | What it does |
+| --- | --- | --- |
+| `eventbrite_list_events`, `eventbrite_get_event` | read | Events as Eventbrite has them now, drafts included, and one event with its venue and tickets. |
+| `eventbrite_list_venues` | read | The organization's saved venues. |
+| `eventbrite_create_event` | manage | Make a draft, with a venue and a free ticket in the same call if wanted. |
+| `eventbrite_update_event` | manage | Change an event's details. |
+| `eventbrite_set_ticket` | manage | Add a ticket type, or change one: free or priced, quantity, sale dates. |
+| `eventbrite_set_description` | manage | Set the long description. |
+| `eventbrite_copy_event` | manage | Copy an event as a new draft, for a recurring series. |
+| `eventbrite_publish_event` | manage | Make a draft live. Needs `confirm: true`. |
+| `eventbrite_unpublish_event`, `eventbrite_cancel_event`, `eventbrite_delete_event` | manage | Take an event down, cancel it or delete it. Each needs `confirm: true`, and Eventbrite refuses each while the event has orders. |
+| `eventbrite_list_discounts`, `eventbrite_create_discount` | read, manage | Discount codes for an event. |
+
+Eventbrite's API cannot email attendees, read a waitlist, add an attendee by hand, check anyone in or give refunds, so none of those is a tool. They are done on eventbrite.com.
+
+Guests are not in the Partiful or Eventbrite tools. The sync copies them into the database, and `get_event` lists them. An event made or changed on either platform reaches `list_events` at the next sync, within the hour, or at once with `run_sync`. Drafts are left out until they are published.
 
 ## Limits and safeguards
 
