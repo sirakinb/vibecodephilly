@@ -163,6 +163,12 @@ nav [aria-current]::after {transform:rotate(-3deg)}
 .partner-list summary::after {content:"+"; line-height:.8; font-size:1.4em; font-weight:400; color:var(--pink)}
 .partner-list [open] summary::after {content:"−"}
 .partner-list .text-link {margin-top:1em}
+/* A quiet line that points to the other page: hiring from Talent, joining from Partner. */
+.inverse .crosslink {
+  display:flex; flex-wrap:wrap; align-items:baseline; gap:.35em 1.1em; max-width:none;
+  margin-top:clamp(30px,3.2vw,56px); padding-top:1.35em; border-top:1px solid #ffffff50;
+}
+.ways .crosslink {margin-top:1.6em; padding-top:0; border-top:0}
 .print {
   background:var(--paper); padding:2.5%; border:var(--rule); margin:0; color:var(--black);
   transform:rotate(4deg); box-shadow:6px 7px 0 var(--pink); position:relative;
@@ -195,6 +201,14 @@ nav [aria-current]::after {transform:rotate(-3deg)}
 .entry h3 span {color:#b7174a; font:700 .62em var(--mono)}
 .field,fieldset {display:block; min-width:0; padding:0; border:0; margin:0}
 .pair {display:grid; grid-template-columns:1fr 1fr; gap:18px}
+/* Questions that belong to one answer above them, shown only while it is picked. */
+.when {
+  display:grid; grid-template-columns:minmax(0,1fr); gap:24px; padding:clamp(18px,1.7vw,28px);
+  background:#fff; border:1.5px solid #11131838; border-radius:12px;
+}
+.when[hidden] {display:none}
+.when .pair {align-items:end}
+.when > .label {color:#b7174a}
 legend {padding:0}
 .entry input:not([type=checkbox],[type=radio]),textarea {
   display:block; width:100%; padding:.85em 1em; border:1.5px solid #11131888; border-radius:8px;

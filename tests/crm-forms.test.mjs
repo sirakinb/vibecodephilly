@@ -8,7 +8,7 @@ import { afterEach, test } from "node:test";
 import { listSubmissions, loadPerson, wholeAnswers } from "../src/lib/admin/crm.ts";
 import { DRAFT_TABS, ENTRY_NAMES, FORM_TABS, QUESTIONS, formsHref, glance, inFormOrder, isCut, shortLink, webLink } from "../src/lib/admin/forms.ts";
 import { SESSION_MS } from "../src/lib/admin/session.ts";
-import { fields, kinds } from "../src/lib/submissions/schema.ts";
+import { CHALLENGE, HIRING, fields, kinds } from "../src/lib/submissions/schema.ts";
 import { clock } from "../worker/http.ts";
 import worker from "../worker/index.ts";
 import { EVENT, STORE, addSubmission, crmDb, json, personId, router, valid, workerEnv } from "./helpers.mjs";
@@ -200,7 +200,8 @@ test("each question is labelled in the portal as the form words it, in the form'
     const source = readFileSync(file, "utf8");
     const formSource = source.slice(source.indexOf("<SignupForm"));
     const asked = [...formSource.matchAll(/\{\s*name:\s*"(\w+)"([^{}]*)\}/g)].map(([, name, rest]) => [name, /label:\s*"([^"]+)"/.exec(rest)?.[1]]);
-    const shown = inFormOrder(kind, "A", "a@b.co", {}).map((answer) => [answer.field, answer.label]);
+    // A partner inquiry about both hiring and a challenge is asked every question.
+    const shown = inFormOrder(kind, "A", "a@b.co", kind === "partner" ? { type: [HIRING, CHALLENGE] } : {}).map((answer) => [answer.field, answer.label]);
     assert.deepEqual(shown, asked, `${kind}: src/lib/admin/forms.ts is out of step with ${pages[kind]}/page.tsx`);
   }
 });
@@ -212,7 +213,7 @@ test("an entry's row shows the answers that matter for its form, and an opened e
     [
       ["Skills", "Development, Other: Robotics"],
       ["Experience", "A few years"],
-      ["Open to", "Freelance, Co-founders"],
+      ["Interested in", "Freelance, Co-founders"],
     ],
   );
   assert.deepEqual(glance("partner", { org: "Acme Co", website: "https://acme.example.com/", type: ["Sponsoring"] }).map((a) => [a.label, a.text]), [["Organization", "Acme Co"], ["Interested in", "Sponsoring"]]);

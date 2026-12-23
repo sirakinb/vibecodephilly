@@ -880,18 +880,22 @@ export async function undoCheckIn(db: Database, actor: Actor, eventId: unknown, 
 export type SubmissionSummary = { id: string; kind: string; label: string; name: string; email: string; personId: string | null; submittedAt: string; answers: Record<string, string | string[]> };
 
 // Recent website form submissions, newest first.
-export async function listSubmissions(db: Database, options: { kind?: string; limit?: number; cursor?: string } = {}): Promise<{ submissions: SubmissionSummary[]; next: string | null; after: string[] }> {
+// `interest` narrows the list to entries with that pick under "Interested in" (a partner
+// inquiry's `type`), such as "Hiring or sourcing talent".
+export async function listSubmissions(db: Database, options: { kind?: string; interest?: string; limit?: number; cursor?: string } = {}): Promise<{ submissions: SubmissionSummary[]; next: string | null; after: string[] }> {
   const limit = Math.min(50, Math.max(1, Math.trunc(options.limit ?? 20) || 20));
   const kind = options.kind && /^[a-z_]{1,40}$/.test(options.kind) ? options.kind : null;
+  const interest = options.interest && options.interest.length <= 120 ? options.interest : null;
   const at = decodeCursor(options.cursor);
   const from = Array.isArray(at) && typeof at[0] === "string" && typeof at[1] === "string" ? { at: at[0], id: at[1] } : null;
   const { results } = await db
     .prepare(
       `SELECT s.id, s.kind, k.label, s.name, s.email, s.person_id, s.payload, s.submitted_at FROM submissions s JOIN submission_kinds k ON k.kind = s.kind
        WHERE (?1 IS NULL OR s.kind = ?1) AND (?2 IS NULL OR (s.submitted_at, s.id) < (?2, ?3))
+         AND (?5 IS NULL OR EXISTS (SELECT 1 FROM json_each(s.payload, '$.type') j WHERE j.value = ?5 OR substr(j.value, 1, length(?5) + 2) = ?5 || ': '))
        ORDER BY s.submitted_at DESC, s.id DESC LIMIT ?4`,
     )
-    .bind(kind, from?.at ?? null, from?.id ?? null, limit + 1)
+    .bind(kind, from?.at ?? null, from?.id ?? null, limit + 1, interest)
     .all<{ id: string; kind: string; label: string; name: string; email: string; person_id: string | null; payload: string; submitted_at: string }>();
   const rows = results.slice(0, limit);
   return {

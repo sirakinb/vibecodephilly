@@ -132,7 +132,7 @@ export async function crm(request: Request, env: Env, parts: string[], login: Lo
   if (area === "activity" && !id) return method === "GET" ? reply(200, { ok: true, ...(await listAudit(db, { cursor: url.searchParams.get("cursor") ?? undefined, limit: number(url, "limit") })) }) : wrongMethod();
   if (area === "submissions" && !id) {
     if (method !== "GET") return wrongMethod();
-    const { submissions, next } = await listSubmissions(db, { kind: text(url, "kind"), cursor: url.searchParams.get("cursor") ?? undefined, limit: number(url, "limit") });
+    const { submissions, next } = await listSubmissions(db, { kind: text(url, "kind"), interest: url.searchParams.get("interest") ?? undefined, cursor: url.searchParams.get("cursor") ?? undefined, limit: number(url, "limit") });
     return reply(200, { ok: true, submissions, next });
   }
   return notFound();

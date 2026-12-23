@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { listSubmissions, wholeAnswers, type SubmissionSummary } from "@/lib/admin/crm";
-import { DRAFT_TABS, ENTRY_NAMES, FORM_TABS, formsHref, glance, inFormOrder, isKind, shortLink, type Answer } from "@/lib/admin/forms";
+import { DRAFT_TABS, ENTRY_NAMES, FORM_TABS, PARTNER_INTERESTS, formsHref, glance, inFormOrder, isInterest, isKind, shortLink, type Answer } from "@/lib/admin/forms";
 import { clockTime, dateTime, shortDate } from "@/lib/door/format";
 import { CrmShell, CrmUnavailable, refused, requireMaster } from "../crm-shell";
 import "./forms.css";
@@ -61,12 +61,14 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
   const session = await requireMaster();
   const params = await searchParams;
   const [kind, cursor, open] = [one(params.kind), one(params.cursor), one(params.open)];
-  const loaded = await listSubmissions(session, { kind, cursor });
+  // Partner inquiries can be narrowed to one interest, such as hiring.
+  const interest = kind === "partner" && isInterest(one(params.interest)) ? one(params.interest) : "";
+  const loaded = await listSubmissions(session, { kind, interest, cursor });
   if (!loaded.ok) {
     refused(loaded.reason);
     return (
       <CrmShell session={session} active="forms">
-        <CrmUnavailable href={formsHref({ kind })} />
+        <CrmUnavailable href={formsHref({ kind, interest })} />
       </CrmShell>
     );
   }
@@ -94,11 +96,25 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
             </Link>
           ))}
         </div>
+        {kind === "partner" && (
+          <div className="forms-tabs forms-narrow" role="navigation" aria-label="Which interest">
+            <Link href={formsHref({ kind })} prefetch={false} aria-current={interest ? undefined : "page"}>
+              Any interest
+            </Link>
+            {PARTNER_INTERESTS.map((item) => (
+              <Link key={item.value} href={formsHref({ kind, interest: item.value })} prefetch={false} aria-current={interest === item.value ? "page" : undefined}>
+                {item.label}
+              </Link>
+            ))}
+          </div>
+        )}
         {submissions.length === 0 ? (
           <p className="crm-none">
             {cursor
               ? "Nothing older than that."
-              : `No ${isKind(kind) ? ENTRY_NAMES[kind] : "form entries"} yet. When someone sends ${kind ? "that form" : "a form"} on the website, it shows up here straight away.`}
+              : interest
+                ? "No partner inquiries with that interest yet."
+                : `No ${isKind(kind) ? ENTRY_NAMES[kind] : "form entries"} yet. When someone sends ${kind ? "that form" : "a form"} on the website, it shows up here straight away.`}
           </p>
         ) : (
           <div className="forms-table" data-one={kind ? "" : undefined}>
@@ -140,7 +156,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
                         <small>{clockTime(entry.submittedAt)}</small>
                       </time>
                       <Link
-                        href={formsHref({ kind, cursor, open: isOpen ? undefined : entry.id })}
+                        href={formsHref({ kind, interest, cursor, open: isOpen ? undefined : entry.id })}
                         prefetch={false}
                         scroll={false}
                         className="forms-button forms-open"
@@ -160,14 +176,14 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
         {(next || cursor) && (
           <div className="crm-pages" role="navigation" aria-label="Pages">
             {cursor ? (
-              <Link href={formsHref({ kind })} prefetch={false}>
+              <Link href={formsHref({ kind, interest })} prefetch={false}>
                 Newest
               </Link>
             ) : (
               <span aria-disabled="true">Newest</span>
             )}
             {next ? (
-              <Link href={formsHref({ kind, cursor: next })} prefetch={false}>
+              <Link href={formsHref({ kind, interest, cursor: next })} prefetch={false}>
                 Older
               </Link>
             ) : (

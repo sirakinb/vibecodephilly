@@ -3,7 +3,7 @@
 // touches the network. The questions and their order come from
 // src/lib/submissions/schema.ts, and tests/crm-forms.test.mjs fails if a label here and
 // the form a visitor fills in drift apart.
-import { fields, kinds, type Kind } from "../submissions/schema";
+import { CHALLENGE, HIRING, fields, kinds, met, type Kind } from "../submissions/schema";
 
 export type Answers = Record<string, string | string[]>;
 
@@ -28,6 +28,19 @@ export const ENTRY_NAMES: Record<Kind, string> = {
 
 export const isKind = (value: string): value is Kind => (kinds as readonly string[]).includes(value);
 
+// The kinds of partner inquiry a master login can narrow the Partner list to: what was
+// picked under "Interested in". The words are the form's own, since that is what is stored.
+export const PARTNER_INTERESTS: { value: string; label: string }[] = [
+  { value: "Hosting an event", label: "Hosting" },
+  { value: "Sponsoring", label: "Sponsoring" },
+  { value: "Credits / perks", label: "Credits" },
+  { value: "Running a workshop", label: "Workshops" },
+  { value: HIRING, label: "Hiring" },
+  { value: CHALLENGE, label: "Challenges" },
+  { value: "Something else", label: "Something else" },
+];
+export const isInterest = (value: string) => PARTNER_INTERESTS.some((interest) => interest.value === value);
+
 // Every form starts with these two, which are stored beside the answers.
 const CONTACT = { name: "Full name", email: "Email" };
 
@@ -35,14 +48,34 @@ const CONTACT = { name: "Full name", email: "Email" };
 export const QUESTIONS: Record<Kind, Record<string, string>> = {
   talent: {
     linkedin: "LinkedIn",
-    portfolio: "Portfolio or website",
+    portfolio: "Portfolio, GitHub or website",
     skills: "What are you best at?",
     level: "Experience",
     tools: "AI tools you use",
-    looking: "Open to",
+    examples: "Things you've built or worked on",
+    looking: "What opportunities are you interested in?",
+    availability: "Availability",
     about: "Anything else we should know?",
   },
-  partner: { org: "Organization", website: "Website", type: "Interested in", details: "Tell us more" },
+  partner: {
+    org: "Organization",
+    website: "Website",
+    type: "Interested in",
+    role_type: "Opportunity type",
+    role_skills: "Role or skills needed",
+    role_description: "Opportunity description",
+    role_location: "Location",
+    role_pay: "Compensation or budget range",
+    role_start: "Desired start date",
+    role_link: "Job posting URL",
+    challenge_title: "Project or challenge title",
+    challenge_problem: "What problem are you trying to solve?",
+    challenge_outcome: "What would a successful outcome look like?",
+    challenge_engagement: "Engagement type",
+    challenge_budget: "Available budget",
+    challenge_timeline: "Desired timeline",
+    details: "Tell us more",
+  },
   speak: { format: "Format", title: "Working title", pitch: "What will people learn or see?", link: "Link" },
   showcase: { project: "Project name", url: "Live link", stack: "Built with", description: "What does it do?" },
   program: { track: "I want to", format: "How you'd like to learn", level: "Where you are with AI", about: "Anything else we should know?" },
@@ -53,11 +86,14 @@ const GLANCE: Record<Kind, [field: string, label: string][]> = {
   talent: [
     ["skills", "Skills"],
     ["level", "Experience"],
-    ["looking", "Open to"],
+    ["looking", "Interested in"],
+    ["availability", "Availability"],
   ],
   partner: [
     ["org", "Organization"],
     ["type", "Interested in"],
+    ["role_skills", "Looking for"],
+    ["challenge_title", "Challenge"],
   ],
   speak: [
     ["format", "Format"],
@@ -121,9 +157,11 @@ export function glance(kind: string, answers: Answers): Answer[] {
 }
 
 // Every question in the order the form asks them, answered or not, then anything else
-// that was stored (an entry from an older version of a form).
+// that was stored (an entry from an older version of a form). A question that was only
+// asked for some answers (a hiring inquiry's role) is left out of an entry it was never
+// part of.
 export function inFormOrder(kind: string, name: string, email: string, answers: Answers): Answer[] {
-  const known = isKind(kind) ? Object.keys(fields[kind]) : [];
+  const known = isKind(kind) ? Object.keys(fields[kind]).filter((field) => field in answers || met(fields[kind][field].when, answers)) : [];
   const labels: Record<string, string> = isKind(kind) ? QUESTIONS[kind] : {};
   const extra = Object.keys(answers).filter((field) => !known.includes(field));
   return [
@@ -134,9 +172,10 @@ export function inFormOrder(kind: string, name: string, email: string, answers: 
 }
 
 // The address of a list of entries: which form, which page, and which entry is open.
-export function formsHref(at: { kind?: string; cursor?: string; open?: string } = {}): string {
+export function formsHref(at: { kind?: string; interest?: string; cursor?: string; open?: string } = {}): string {
   const params = new URLSearchParams();
   if (at.kind) params.set("kind", at.kind);
+  if (at.interest) params.set("interest", at.interest);
   if (at.cursor) params.set("cursor", at.cursor);
   if (at.open) params.set("open", at.open);
   const query = params.toString();

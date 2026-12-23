@@ -273,16 +273,17 @@ const CORE_TOOLS: Tool[] = [
   {
     name: "list_submissions",
     title: "List website form submissions",
-    description: "Recent submissions to the website's forms (talent network, partner inquiry, speaker application, showcase, program waitlist), newest first, with who sent each and their answers.",
+    description: "Recent submissions to the website's forms (talent network, partner inquiry, speaker application, showcase, program waitlist), newest first, with who sent each and their answers. A partner inquiry about hiring carries the role (role_type, role_skills, role_description, role_location and more), and one about a project or business challenge carries the challenge (challenge_title, challenge_problem, challenge_outcome, challenge_engagement and more).",
     access: "read",
     annotations: READ,
     inputSchema: schema({
       form: { type: "string", enum: FORMS, description: "Only this form." },
+      interest: { type: "string", description: "Only partner inquiries with this pick under \"Interested in\", in the form's own words: \"Hiring or sourcing talent\", \"Submitting a project or business challenge\", \"Hosting an event\", \"Sponsoring\", \"Credits / perks\", \"Running a workshop\" or \"Something else\"." },
       limit: { type: "integer", minimum: 1, maximum: 50, description: "Submissions per page. Default 20." },
       cursor: { type: "string", description: "next_cursor from the previous page." },
     }),
     async run(args, { db }) {
-      const found = await listSubmissions(db, { kind: str(args.form), limit: int(args.limit, 1, 50, 20), cursor: str(args.cursor, 600) });
+      const found = await listSubmissions(db, { kind: str(args.form), interest: str(args.interest, 120), limit: int(args.limit, 1, 50, 20), cursor: str(args.cursor, 600) });
       const submissions = found.submissions.map((s) => ({ submission_id: s.id, form: s.kind, label: s.label, name: s.name, email: s.email, person_id: s.personId, submitted_at: s.submittedAt, answers: s.answers }));
       return good({ submissions, next_cursor: found.next }, "submissions", (kept) => ({ next_cursor: found.after[kept - 1] ?? null }));
     },

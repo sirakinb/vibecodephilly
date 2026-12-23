@@ -15,7 +15,8 @@ const skills = [
 ];
 export const metadata: Metadata = {
   title: "Talent network",
-  description: "Find collaborators and opportunities with the Vibe Code Philly talent network.",
+  description:
+    "Join Philadelphia’s growing network of AI-enabled professionals, entrepreneurs and creatives. Find collaborators, projects and opportunities.",
   alternates: { canonical: "/talent" },
 };
 export default function Page() {
@@ -36,7 +37,9 @@ export default function Page() {
             </em>
           </h1>
           <p className="standfirst">
-            Find a collaborator, meet a co-founder, or get introduced to an opportunity that fits your interests.
+            Join a growing network of AI-enabled professionals, entrepreneurs and creatives in Philadelphia. Find
+            collaborators, explore projects, meet potential co-founders and get connected with opportunities that
+            align with your skills and interests.
           </p>
           <div className="poster-actions">
             <a href="#join" className="pill pink lift">
@@ -76,8 +79,8 @@ export default function Page() {
               <span className="label">01</span>
               <h3>Tell us what you do</h3>
               <p>
-                Share your skills and what you’d like to work on. Designers, developers, operators, marketers, and
-                first-time builders are all welcome.
+                Share your skills and what you’d like to work on. Developers, designers, marketers, operators,
+                creatives, business professionals, and first-time builders are all welcome.
               </p>
             </li>
             <li>
@@ -98,11 +101,20 @@ export default function Page() {
               <span className="label">03</span>
               <h3>Get introduced</h3>
               <p>
-                We reach out when a job, contract, or collaboration fits your profile. You decide whether to make the
-                introduction.
+                We reach out when a job, project, or collaboration fits your profile. Introductions happen as
+                relevant opportunities come up, and you decide whether to take each one.
               </p>
             </li>
           </ol>
+          <p className="crosslink">
+            Looking to hire or collaborate with someone in our community?{" "}
+            <Link href="/partner?interest=talent#contact" className="text-link">
+              Find talent{" "}
+              <svg className="icon">
+                <use href="#right" />
+              </svg>
+            </Link>
+          </p>
         </div>
       </section>
       <section className="signup" id="join" data-form="talent">
@@ -111,8 +123,8 @@ export default function Page() {
             <span className="label">Join the network</span>
             <h2>Your profile</h2>
             <p>
-              Give us a couple of minutes and a sense of what you’re looking for. We read every profile and ask before
-              sharing your information.
+              Joining is free. Give us a couple of minutes and a sense of what you’re looking for. We read every
+              profile, make introductions as relevant opportunities come up, and ask before sharing your information.
             </p>
             <figure className="print">
               <img loading="lazy" src="/events/e1-13.jpg" alt="Two attendees working on a laptop together" />
@@ -121,7 +133,7 @@ export default function Page() {
           <SignupForm
             kind="talent"
             submit="Join the network"
-            note="We'll never share your info without asking."
+            note="We'll never share your info without asking. Joining doesn't guarantee a job, project or introduction."
             success={{
               title: "Welcome to the network",
               body: "We'll be in touch. In the meantime, come say hi at the next event.",
@@ -155,7 +167,7 @@ export default function Page() {
                   },
                   {
                     name: "portfolio",
-                    label: "Portfolio or website",
+                    label: "Portfolio, GitHub or website",
                     type: "url",
                     half: true,
                     placeholder: "yoursite.com",
@@ -182,6 +194,13 @@ export default function Page() {
                     single: true,
                   },
                   { name: "tools", label: "AI tools you use", type: "chips", options: tools, other: otherTool },
+                  {
+                    name: "examples",
+                    label: "Things you've built or worked on",
+                    type: "textarea",
+                    max: 500,
+                    placeholder: "A project, a client result, an experiment. Links are welcome.",
+                  },
                 ],
               },
               {
@@ -189,16 +208,25 @@ export default function Page() {
                 fields: [
                   {
                     name: "looking",
-                    label: "Open to",
+                    label: "What opportunities are you interested in?",
                     type: "chips",
                     options: [
-                      "Full-time roles",
-                      "Freelance",
-                      "Co-founders",
-                      "Collaborators",
-                      "Mentorship",
-                      "Community",
+                      "Full-time employment",
+                      "Part-time employment",
+                      "Freelance / contract work",
+                      "Finding a co-founder",
+                      "Project collaboration",
+                      "Community challenges",
+                      "Mentoring",
+                      "Speaking / teaching",
                     ],
+                  },
+                  {
+                    name: "availability",
+                    label: "Availability",
+                    type: "chips",
+                    options: ["Available now", "A few hours a week", "Evenings and weekends", "Not right now"],
+                    single: true,
                   },
                   {
                     name: "about",

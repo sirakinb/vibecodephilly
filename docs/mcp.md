@@ -228,7 +228,7 @@ A person is named by `person_id` and an event by `event_id` (a readable id such 
 | `get_person` | One person, by id or email: every address and where it stands on the email list, tags, and a timeline of each RSVP with their answers, each check-in, each website form, email-list changes and changes staff made. |
 | `list_events` | Events with RSVP, going and checked-in counts and whether guest check-in is open. Upcoming first, then past. |
 | `get_event` | One event: counts, its check-in link, and its guests a page at a time, all or only those checked in or not. |
-| `list_submissions` | Recent website form submissions with their answers, newest first, for all forms or one. |
+| `list_submissions` | Recent website form submissions with their answers, newest first, for all forms or one. `interest` narrows partner inquiries to one pick under "Interested in", such as "Hiring or sourcing talent" or "Submitting a project or business challenge". A hiring inquiry carries the role, and a challenge inquiry carries the challenge. |
 | `sync_health` | Each sync source's state and last error, and the most recent runs. |
 | `get_stats` | Totals: people, attended, returning, events, RSVPs, check-ins, forms by kind, email list by status. Worked out at most every half hour. |
 | `list_tags` | Every tag in use, with how many people have it. |

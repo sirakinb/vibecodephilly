@@ -175,12 +175,13 @@ export type FormsPage = { submissions: SubmissionSummary[]; next: string | null 
 // Website form entries, newest first, a page at a time: every form, or one. They are
 // read from the entries themselves and not from the People list's index, so an entry
 // is here the moment it is stored, before its sender shows up under People.
-export async function listSubmissions(session: Session, page: { kind?: string; cursor?: string; limit?: number } = {}, options: WorkerOptions = {}): Promise<CrmOutcome<FormsPage>> {
+export async function listSubmissions(session: Session, page: { kind?: string; interest?: string; cursor?: string; limit?: number } = {}, options: WorkerOptions = {}): Promise<CrmOutcome<FormsPage>> {
   if (session.role !== "master") return refuse("forbidden");
   // A form that does not exist has no list. The Worker would answer with every form.
   if (page.kind && !isKind(page.kind)) return refuse("not_found");
   const params = new URLSearchParams({ limit: String(Math.min(50, Math.max(1, Math.trunc(page.limit ?? 25) || 25))) });
   if (page.kind) params.set("kind", page.kind);
+  if (page.interest) params.set("interest", page.interest.slice(0, 120));
   if (page.cursor) params.set("cursor", page.cursor.slice(0, 600));
   return ask<FormsPage>(session, `/submissions?${params}`, options);
 }

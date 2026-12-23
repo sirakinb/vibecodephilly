@@ -4,7 +4,9 @@ import { useActionState, useEffect, useRef, useState } from "react";
 import { submitForm } from "@/app/actions";
 import { links } from "@/data/site";
 
-type Base = { name: string; label: string; hint?: string; required?: boolean };
+// `when` ("type=Hiring or sourcing talent") shows a question only while that option of
+// an earlier question is picked. The same string is in src/lib/submissions/schema.ts.
+type Base = { name: string; label: string; hint?: string; required?: boolean; when?: string };
 type Field =
   | (Base & { type: "text" | "email" | "url"; placeholder?: string; half?: boolean })
   | (Base & { type: "textarea"; placeholder?: string; max?: number })
@@ -12,6 +14,8 @@ type Field =
 type FormSection = { title: string; fields: Field[] };
 
 function Input({ field }: { field: Field }) {
+  // A question that is not showing takes no part in the form until sync() turns it on.
+  const off = field.when ? true : undefined;
   const label = (
     <>
       {field.label}
@@ -29,6 +33,7 @@ function Input({ field }: { field: Field }) {
                 type={field.single ? "radio" : "checkbox"}
                 name={field.name}
                 value={option}
+                disabled={off}
                 data-other={field.other && option === field.options.at(-1) ? true : undefined}
               />
               {option}
@@ -55,6 +60,7 @@ function Input({ field }: { field: Field }) {
         <textarea
           name={field.name}
           required={field.required}
+          disabled={off}
           rows={4}
           maxLength={field.max ?? 600}
           placeholder={field.placeholder}
@@ -70,6 +76,7 @@ function Input({ field }: { field: Field }) {
         type={field.type}
         placeholder={field.placeholder}
         required={field.required}
+        disabled={off}
         maxLength={300}
         autoComplete={["name", "email"].includes(field.name) ? field.name : undefined}
         onBlur={({ currentTarget: el }) => {
@@ -81,34 +88,71 @@ function Input({ field }: { field: Field }) {
   );
 }
 
-function Fields({ fields }: { fields: Field[] }) {
-  const pairs = fields.filter((field) => "half" in field && field.half);
-  const groups = [];
-  for (let i = 0; i < pairs.length; i += 2) {
-    groups.push(
-      <div className="pair" key={pairs[i].name}>
-        {pairs.slice(i, i + 2).map((field) => (
-          <Input key={field.name} field={field} />
-        ))}
-      </div>,
-    );
+const isHalf = (field: Field | undefined) => !!field && "half" in field && !!field.half;
+
+// Questions in the order given, with two half-width ones side by side.
+function Row({ fields }: { fields: Field[] }) {
+  const rows = [];
+  for (let i = 0; i < fields.length; i++) {
+    if (isHalf(fields[i]) && isHalf(fields[i + 1])) {
+      rows.push(
+        <div className="pair" key={fields[i].name}>
+          <Input field={fields[i]} />
+          <Input field={fields[i + 1]} />
+        </div>,
+      );
+      i++;
+    } else rows.push(<Input key={fields[i].name} field={fields[i]} />);
+  }
+  return <>{rows}</>;
+}
+
+// A section's questions. Those that share a `when` sit together in a panel that is
+// hidden until its option is picked.
+function Fields({ fields, groups }: { fields: Field[]; groups?: Record<string, string> }) {
+  const runs: { when?: string; fields: Field[] }[] = [];
+  for (const field of fields) {
+    const last = runs.at(-1);
+    if (last && last.when === field.when) last.fields.push(field);
+    else runs.push({ when: field.when, fields: [field] });
   }
   return (
     <>
-      {groups}
-      {fields
-        .filter((field) => !pairs.includes(field))
-        .map((field) => (
-          <Input key={field.name} field={field} />
-        ))}
+      {runs.map((run) =>
+        run.when ? (
+          <div className="when" key={run.when} data-when={run.when} hidden>
+            {groups?.[run.when] && <span className="label">{groups[run.when]}</span>}
+            <Row fields={run.fields} />
+          </div>
+        ) : (
+          <Row key={run.fields[0].name} fields={run.fields} />
+        ),
+      )}
     </>
   );
 }
 
+// Tick one option of a multi-pick question, by its wording.
+function pick(form: HTMLFormElement, value: string) {
+  const field = Array.from(form.querySelectorAll<HTMLInputElement>(".choices input")).find((input) => input.value === value);
+  if (field) field.checked = true;
+}
+
 function sync(form: HTMLFormElement) {
+  // Show each panel whose option is picked. A hidden panel's questions are switched
+  // off, so they are neither required nor sent.
+  for (const panel of form.querySelectorAll<HTMLElement>("[data-when]")) {
+    const when = panel.dataset.when ?? "";
+    const at = when.indexOf("=");
+    const on = Array.from(form.querySelectorAll<HTMLInputElement>(".choices input")).some(
+      (input) => input.name === when.slice(0, at) && input.value === when.slice(at + 1) && input.checked,
+    );
+    panel.hidden = !on;
+    for (const control of panel.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("input,textarea")) control.disabled = !on;
+  }
   for (const group of form.querySelectorAll("fieldset")) {
     const other = group.querySelector<HTMLInputElement>(".other");
-    if (other) other.hidden = other.disabled = !group.querySelector("[data-other]:checked");
+    if (other) other.hidden = other.disabled = !group.querySelector("[data-other]:checked") || !!group.closest("[data-when][hidden]");
     if (group.dataset.required)
       group
         .querySelector("input")
@@ -144,12 +188,18 @@ export function SignupForm({
   submit,
   note,
   success,
+  groups,
+  interests,
 }: {
   kind: string;
   sections: FormSection[];
   submit: string;
   note?: string;
   success: { title: string; body: string };
+  // A heading for each panel of conditional questions, by its `when`.
+  groups?: Record<string, string>;
+  // Options a link can pick ahead of time: /partner?interest=talent#contact.
+  interests?: Record<string, string>;
 }) {
   const formRef = useRef<HTMLFormElement>(null);
   // Keep a native POST available while the client is loading. After hydration
@@ -170,21 +220,19 @@ export function SignupForm({
       if (discard.current) discard.current.hidden = false;
       message("Draft restored from this browser.");
     }
+    // Arriving from a link that names an interest picks it.
+    const wanted = interests?.[new URLSearchParams(window.location.search).get("interest") ?? ""];
+    if (wanted) pick(form, wanted);
     sync(form);
     const mark = (e: MouseEvent) => {
       const value = (e.target as Element).closest<HTMLElement>("[data-interest]")?.dataset.interest;
       if (!value) return;
-      const field = Array.from(form.querySelectorAll<HTMLInputElement>(".choices input")).find(
-        (input) => input.value === value,
-      );
-      if (field) {
-        field.checked = true;
-        sync(form);
-      }
+      pick(form, value);
+      sync(form);
     };
     document.addEventListener("click", mark);
     return () => document.removeEventListener("click", mark);
-  }, [key, sent]);
+  }, [key, sent, interests]);
 
   function saveDraft() {
     const data = new FormData(formRef.current!);
@@ -259,7 +307,7 @@ export function SignupForm({
       }}
     >
       {sections.map(({ title, fields }, i) => (
-        <Section key={title} title={title} fields={fields} index={i} />
+        <Section key={title} title={title} fields={fields} index={i} groups={groups} />
       ))}
       <div className="form-footer">
         <p>{note}</p>
@@ -286,14 +334,14 @@ export function SignupForm({
   );
 }
 
-function Section({ title, fields, index }: FormSection & { index: number }) {
+function Section({ title, fields, index, groups }: FormSection & { index: number; groups?: Record<string, string> }) {
   return (
     <>
       <h3>
         <span>{String(index + 1).padStart(2, "0")}</span>
         {title}
       </h3>
-      <Fields fields={fields} />
+      <Fields fields={fields} groups={groups} />
     </>
   );
 }

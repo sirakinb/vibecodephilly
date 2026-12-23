@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { test } from "node:test";
-import { checkSubmission, fields, kinds, parseSubmission } from "../src/lib/submissions/schema.ts";
+import { CHALLENGE, HIRING, checkSubmission, fields, kinds, parseSubmission } from "../src/lib/submissions/schema.ts";
 import { form, valid } from "./helpers.mjs";
 
 const parse = (values) => parseSubmission(form(values));
@@ -168,6 +168,8 @@ test("the JSON check refuses shapes the form parser would never produce", () => 
 test("the schema matches the fields each page's form actually renders", () => {
   const pages = { talent: "talent", partner: "partner", speak: "events", showcase: "showcase", program: "program" };
   const live = ["talent", "partner", "speak", "showcase"];
+  // A page names a conditional question's `when` by a constant.
+  const whens = { hiring: `type=${HIRING}`, challenge: `type=${CHALLENGE}` };
   for (const kind of kinds) {
     const file = new URL(`../src/app/${pages[kind]}/page.tsx`, import.meta.url);
     // The four live forms must exist. The program page is an unpublished draft, so it
@@ -181,16 +183,19 @@ test("the schema matches the fields each page's form actually renders", () => {
     for (const [, name, rest] of formSource.matchAll(/\{\s*name:\s*"(\w+)"([^{}]*)\}/g)) {
       const type = /type:\s*"(\w+)"/.exec(rest)?.[1];
       const required = /required:\s*true/.test(rest) ? { required: true } : {};
+      const whenName = /when:\s*(\w+)/.exec(rest)?.[1];
+      if (whenName) assert.ok(whens[whenName], `${kind}.${name}: unknown when "${whenName}"`);
+      const when = whenName ? { when: whens[whenName] } : {};
       if (name === "name" || name === "email") {
         assert.deepEqual(required, { required: true }, `${kind}.${name} should be required`);
         rendered[name] = true;
       } else if (type === "chips") {
         const single = /single:\s*true/.test(rest);
-        rendered[name] = { type: single ? "choice" : "choices", ...required, ...(/\bother:/.test(rest) ? { other: true } : {}) };
+        rendered[name] = { type: single ? "choice" : "choices", ...required, ...(/\bother:/.test(rest) ? { other: true } : {}), ...when };
       } else if (type === "textarea") {
-        rendered[name] = { type, ...required, max: Number(/max:\s*(\d+)/.exec(rest)?.[1] ?? 600) };
+        rendered[name] = { type, ...required, max: Number(/max:\s*(\d+)/.exec(rest)?.[1] ?? 600), ...when };
       } else {
-        rendered[name] = { type, ...required };
+        rendered[name] = { type, ...required, ...when };
       }
     }
 

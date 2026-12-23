@@ -9,13 +9,23 @@ export type Kind = (typeof kinds)[number];
 // Bump when the shape of a stored payload changes, so old rows stay readable.
 export const PAYLOAD_VERSION = 1;
 
-type Rule =
+// `when` makes a question part of the form only while an earlier multi-pick question
+// has a given answer: "type=Hiring or sourcing talent". While it does not, the question
+// is not shown, its answer is not stored, and `required` does not apply.
+type Rule = (
   | { type: "text" | "url"; required?: boolean }
   | { type: "textarea"; required?: boolean; max: number }
   // One pick (radio tiles).
   | { type: "choice"; required?: boolean }
   // Any number of picks (checkbox tiles); `other` allows a `<name>Other` write-in.
-  | { type: "choices"; required?: boolean; other?: boolean };
+  | { type: "choices"; required?: boolean; other?: boolean }
+) & { when?: string };
+
+// The two partner interests that bring their own questions.
+export const HIRING = "Hiring or sourcing talent";
+export const CHALLENGE = "Submitting a project or business challenge";
+const hiring = `type=${HIRING}`;
+const challenge = `type=${CHALLENGE}`;
 
 export const fields: Record<Kind, Record<string, Rule>> = {
   talent: {
@@ -24,13 +34,28 @@ export const fields: Record<Kind, Record<string, Rule>> = {
     skills: { type: "choices", required: true, other: true },
     level: { type: "choice" },
     tools: { type: "choices", other: true },
+    examples: { type: "textarea", max: 500 },
     looking: { type: "choices" },
+    availability: { type: "choice" },
     about: { type: "textarea", max: 500 },
   },
   partner: {
     org: { type: "text", required: true },
     website: { type: "url" },
     type: { type: "choices", other: true },
+    role_type: { type: "choice", required: true, when: hiring },
+    role_skills: { type: "text", required: true, when: hiring },
+    role_description: { type: "textarea", required: true, max: 600, when: hiring },
+    role_location: { type: "choice", required: true, when: hiring },
+    role_pay: { type: "text", when: hiring },
+    role_start: { type: "text", when: hiring },
+    role_link: { type: "url", when: hiring },
+    challenge_title: { type: "text", required: true, when: challenge },
+    challenge_problem: { type: "textarea", required: true, max: 600, when: challenge },
+    challenge_outcome: { type: "textarea", required: true, max: 600, when: challenge },
+    challenge_engagement: { type: "choice", required: true, when: challenge },
+    challenge_budget: { type: "text", when: challenge },
+    challenge_timeline: { type: "text", when: challenge },
     details: { type: "textarea", max: 800 },
   },
   speak: {
@@ -77,6 +102,16 @@ const messages = {
 
 const fail = (message: string): Parsed => ({ ok: false, message });
 
+// Whether a `when` holds, given the answers read so far. A pick that carries a write-in
+// ("Something else: a hack night") still counts as that pick.
+export function met(when: string | undefined, answers: Record<string, unknown>): boolean {
+  if (!when) return true;
+  const at = when.indexOf("=");
+  const picked = answers[when.slice(0, at)];
+  const option = when.slice(at + 1);
+  return Array.isArray(picked) && picked.some((v) => v === option || (typeof v === "string" && v.startsWith(`${option}: `)));
+}
+
 // Browsers send textarea line breaks as CRLF, which would count twice against `max`.
 const clean = (v: string) => v.replace(/\r\n?/g, "\n").trim();
 const oneLine = (v: string) => clean(v).replace(/\s*\n\s*/g, " ");
@@ -115,6 +150,8 @@ export function parseSubmission(formData: FormData): Parsed {
 
   const out: Record<string, string | string[]> = {};
   for (const [key, rule] of Object.entries(rules)) {
+    // A question that is not part of this form right now: whatever came with it is dropped.
+    if (!met(rule.when, out)) continue;
     const raw = read(key);
     if (!raw) return fail(messages.shape);
 
@@ -185,6 +222,11 @@ export function checkSubmission(value: unknown): Submission | null {
   const out: Record<string, string | string[]> = {};
   for (const [key, rule] of Object.entries(rules)) {
     const answer = given[key];
+    // An answer to a question that was never part of this form is not stored.
+    if (!met(rule.when, out)) {
+      if (answer !== undefined) return null;
+      continue;
+    }
     if (answer === undefined) {
       if (rule.required) return null;
       continue;
